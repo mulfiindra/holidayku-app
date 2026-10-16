@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { MapPin, Menu, X } from "lucide-react";
 import type { Locale } from "@/lib/i18n";
 import { translations } from "@/lib/i18n";
@@ -31,7 +32,7 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         isScrolled
-          ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-gray-100"
+          ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-[#E5E7EB]"
           : "bg-transparent"
       }`}
     >
@@ -42,13 +43,15 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
         {/* Logo */}
         <a
           href="#home"
-          className="flex items-center gap-2 text-[#244C3A] font-bold text-xl"
+          className="flex items-center gap-2 font-bold text-xl text-[#1F2937]"
           aria-label="Holidayku – Kembali ke beranda"
         >
-          <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#244C3A] text-white">
+          <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#F97316] text-white">
             <MapPin size={16} aria-hidden="true" />
           </span>
-          <span>Holidayku</span>
+          <span>
+            Holiday<span className="text-[#F97316]">ku</span>
+          </span>
         </a>
 
         {/* Desktop Nav */}
@@ -57,7 +60,7 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
             <a
               key={link.href}
               href={link.href}
-              className="text-sm font-medium text-gray-600 hover:text-[#244C3A] transition-colors"
+              className="text-sm font-medium text-[#6B7280] hover:text-[#F97316] transition-colors"
             >
               {link.label}
             </a>
@@ -76,21 +79,21 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
               onClick={() => onLocaleChange("id")}
               className={`px-2 py-1 rounded transition-colors ${
                 locale === "id"
-                  ? "text-[#244C3A] font-semibold"
-                  : "text-gray-400 hover:text-gray-600"
+                  ? "text-[#F97316] font-semibold"
+                  : "text-[#6B7280] hover:text-[#1F2937]"
               }`}
               aria-pressed={locale === "id"}
               aria-label="Bahasa Indonesia"
             >
               ID
             </button>
-            <span className="text-gray-300" aria-hidden="true">|</span>
+            <span className="text-[#E5E7EB]" aria-hidden="true">|</span>
             <button
               onClick={() => onLocaleChange("en")}
               className={`px-2 py-1 rounded transition-colors ${
                 locale === "en"
-                  ? "text-[#244C3A] font-semibold"
-                  : "text-gray-400 hover:text-gray-600"
+                  ? "text-[#F97316] font-semibold"
+                  : "text-[#6B7280] hover:text-[#1F2937]"
               }`}
               aria-pressed={locale === "en"}
               aria-label="English"
@@ -99,9 +102,16 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
             </button>
           </div>
 
+          <Link
+            href="/login"
+            className="text-sm font-semibold text-[#4B5563] hover:text-[#F97316] transition-colors"
+          >
+            {t.login}
+          </Link>
+
           <a
             href="#create-trip"
-            className="inline-flex items-center gap-2 rounded-lg bg-[#244C3A] px-4 py-2 text-sm font-semibold text-white transition-all hover:bg-[#1a3829] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244C3A]"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white transition-all hover:bg-[#EA580C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316]"
           >
             {t.createTrip}
           </a>
@@ -109,7 +119,7 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
 
         {/* Mobile Menu Button */}
         <button
-          className="md:hidden flex items-center justify-center w-9 h-9 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
+          className="md:hidden flex items-center justify-center w-9 h-9 rounded-lg text-[#6B7280] hover:bg-[#FFF7ED] transition-colors"
           onClick={() => setIsMobileOpen(!isMobileOpen)}
           aria-expanded={isMobileOpen}
           aria-controls="mobile-menu"
@@ -123,19 +133,19 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
       {isMobileOpen && (
         <div
           id="mobile-menu"
-          className="md:hidden bg-white border-t border-gray-100 px-6 py-4 space-y-3"
+          className="md:hidden bg-white border-t border-[#E5E7EB] px-6 py-4 space-y-3"
         >
           {navLinks.map((link) => (
             <a
               key={link.href}
               href={link.href}
               onClick={() => setIsMobileOpen(false)}
-              className="block text-sm font-medium text-gray-700 hover:text-[#244C3A] py-2 transition-colors"
+              className="block text-sm font-medium text-[#1F2937] hover:text-[#F97316] py-2 transition-colors"
             >
               {link.label}
             </a>
           ))}
-          <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
+          <div className="pt-2 border-t border-[#E5E7EB] flex items-center justify-between">
             <div
               className="flex items-center gap-1 text-sm font-medium"
               role="group"
@@ -145,33 +155,42 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
                 onClick={() => onLocaleChange("id")}
                 className={`px-2 py-1 rounded ${
                   locale === "id"
-                    ? "text-[#244C3A] font-semibold"
-                    : "text-gray-400"
+                    ? "text-[#F97316] font-semibold"
+                    : "text-[#6B7280]"
                 }`}
                 aria-pressed={locale === "id"}
               >
                 ID
               </button>
-              <span className="text-gray-300" aria-hidden="true">|</span>
+              <span className="text-[#E5E7EB]" aria-hidden="true">|</span>
               <button
                 onClick={() => onLocaleChange("en")}
                 className={`px-2 py-1 rounded ${
                   locale === "en"
-                    ? "text-[#244C3A] font-semibold"
-                    : "text-gray-400"
+                    ? "text-[#F97316] font-semibold"
+                    : "text-[#6B7280]"
                 }`}
                 aria-pressed={locale === "en"}
               >
                 EN
               </button>
             </div>
-            <a
-              href="#create-trip"
-              onClick={() => setIsMobileOpen(false)}
-              className="inline-flex items-center rounded-lg bg-[#244C3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1a3829] transition-colors"
-            >
-              {t.createTrip}
-            </a>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/login"
+                onClick={() => setIsMobileOpen(false)}
+                className="inline-flex items-center rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1F2937] hover:bg-gray-50 transition-colors"
+              >
+                {t.login}
+              </Link>
+              <a
+                href="#create-trip"
+                onClick={() => setIsMobileOpen(false)}
+                className="inline-flex items-center rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C] transition-colors"
+              >
+                {t.createTrip}
+              </a>
+            </div>
           </div>
         </div>
       )}

@@ -7,6 +7,7 @@ export const translations = {
       features: "Fitur",
       howItWorks: "Cara Kerja",
       createTrip: "Buat Trip",
+      login: "Masuk",
     },
     hero: {
       headline: "Rencanakan Liburanmu,\nNikmati Setiap Momennya.",
@@ -121,6 +122,7 @@ export const translations = {
       features: "Features",
       howItWorks: "How It Works",
       createTrip: "Create a Trip",
+      login: "Sign In",
     },
     hero: {
       headline: "Plan Your Trip,\nEnjoy Every Moment.",
