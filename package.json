@@ -1,0 +1,15 @@
+{
+  "name": "holidayku-app",
+  "version": "1.0.0",
+  "description": "��#\u0000 \u0000h\u0000o\u0000l\u0000i\u0000d\u0000a\u0000y\u0000k\u0000u\u0000-\u0000a\u0000p\u0000p\u0000\r\u0000 \u0000",
+  "main": "index.js",
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB \"npm --prefix apps/api run dev\" \"npm --prefix apps/web run dev\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "concurrently": "^10.0.6"
+  }
+}
