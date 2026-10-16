@@ -1,0 +1,70 @@
+"use client";
+
+import { MapPin } from "lucide-react";
+import type { Locale } from "@/lib/i18n";
+import { translations } from "@/lib/i18n";
+
+interface FooterProps {
+  locale: Locale;
+}
+
+export default function Footer({ locale }: FooterProps) {
+  const t = translations[locale].footer;
+
+  const links = [
+    { label: t.home, href: "#home" },
+    { label: t.features, href: "#features" },
+    { label: t.howItWorks, href: "#how-it-works" },
+  ];
+
+  return (
+    <footer className="bg-white border-t border-gray-100 py-12">
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-8">
+          {/* Brand */}
+          <div className="max-w-xs">
+            <a
+              href="#home"
+              className="inline-flex items-center gap-2 text-[#244C3A] font-bold text-xl mb-4"
+              aria-label="Holidayku"
+            >
+              <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#244C3A] text-white">
+                <MapPin size={16} aria-hidden="true" />
+              </span>
+              <span>Holidayku</span>
+            </a>
+            <p className="text-sm text-[#6B7280] leading-relaxed">
+              {t.description}
+            </p>
+          </div>
+
+          {/* Links */}
+          <div>
+            <h3 className="text-sm font-semibold text-[#1F2937] mb-4">
+              {t.links}
+            </h3>
+            <nav aria-label="Footer navigation">
+              <ul className="space-y-2.5">
+                {links.map((link) => (
+                  <li key={link.href}>
+                    <a
+                      href={link.href}
+                      className="text-sm text-[#6B7280] hover:text-[#244C3A] transition-colors"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </div>
+        </div>
+
+        {/* Bottom bar */}
+        <div className="mt-10 pt-6 border-t border-gray-100 flex items-center justify-center">
+          <p className="text-xs text-[#6B7280]">{t.copyright}</p>
+        </div>
+      </div>
+    </footer>
+  );
+}

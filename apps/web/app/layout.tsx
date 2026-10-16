@@ -1,0 +1,29 @@
+import type { Metadata } from "next";
+import { Geist } from "next/font/google";
+import "./globals.css";
+
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-geist-sans",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "Holidayku – Rencanakan Liburanmu dalam Satu Tempat",
+  description:
+    "Holidayku membantu kamu menyusun itinerary, checklist barang bawaan, transportasi, dan anggaran perjalanan dalam satu platform yang terorganisasi.",
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="id" className={`${geist.variable} scroll-smooth`}>
+      <body className="min-h-screen antialiased font-sans bg-white text-[#1F2937]">
+        {children}
+      </body>
+    </html>
+  );
+}
