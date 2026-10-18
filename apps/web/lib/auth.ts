@@ -5,6 +5,8 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  avatarUrl?: string | null;
+  createdAt?: string;
 }
 
 export const SESSION_COOKIE_NAME = "holidayku_session";
@@ -146,3 +148,208 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const user = await verifySessionWithApi(sessionCookie.value);
   return user;
 });
+
+/**
+ * Retrieves full user profile from Elysia API
+ */
+export async function getUserProfileWithApi(token: string): Promise<{
+  success: boolean;
+  user?: AuthUser;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(`${API_URL}/users/me`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    });
+
+    const data = await res.json();
+    if (!res.ok || data.status !== "success") {
+      return {
+        success: false,
+        error: data.message || "Gagal memuat profil pengguna.",
+      };
+    }
+
+    return {
+      success: true,
+      user: data.user,
+    };
+  } catch (err) {
+    console.error("[Auth] Error fetching profile with API:", err);
+    return {
+      success: false,
+      error: "Gagal terhubung ke server backend API.",
+    };
+  }
+}
+
+/**
+ * Updates full name with Elysia API
+ */
+export async function updateUserNameWithApi(
+  token: string,
+  name: string
+): Promise<{
+  success: boolean;
+  user?: AuthUser;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(`${API_URL}/users/me`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ name }),
+      cache: "no-store",
+    });
+
+    const data = await res.json();
+    if (!res.ok || data.status !== "success") {
+      return {
+        success: false,
+        error: data.message || "Gagal memperbarui nama pengguna.",
+      };
+    }
+
+    return {
+      success: true,
+      user: data.user,
+    };
+  } catch (err) {
+    console.error("[Auth] Error updating name with API:", err);
+    return {
+      success: false,
+      error: "Gagal terhubung ke server backend API.",
+    };
+  }
+}
+
+/**
+ * Changes password with Elysia API
+ */
+export async function changeUserPasswordWithApi(
+  token: string,
+  currentPassword: string,
+  newPassword: string,
+  confirmPassword: string
+): Promise<{
+  success: boolean;
+  message?: string;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(`${API_URL}/users/me/password`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+      cache: "no-store",
+    });
+
+    const data = await res.json();
+    if (!res.ok || data.status !== "success") {
+      return {
+        success: false,
+        error: data.message || "Gagal mengubah kata sandi.",
+      };
+    }
+
+    return {
+      success: true,
+      message: data.message || "Kata sandi berhasil diubah.",
+    };
+  } catch (err) {
+    console.error("[Auth] Error changing password with API:", err);
+    return {
+      success: false,
+      error: "Gagal terhubung ke server backend API.",
+    };
+  }
+}
+
+/**
+ * Uploads user avatar with Elysia API
+ */
+export async function uploadUserAvatarWithApi(
+  token: string,
+  formData: FormData
+): Promise<{
+  success: boolean;
+  avatarUrl?: string;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(`${API_URL}/users/me/avatar`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+      cache: "no-store",
+    });
+
+    const data = await res.json();
+    if (!res.ok || data.status !== "success") {
+      return {
+        success: false,
+        error: data.message || "Gagal mengunggah foto profil.",
+      };
+    }
+
+    return {
+      success: true,
+      avatarUrl: data.avatarUrl,
+    };
+  } catch (err) {
+    console.error("[Auth] Error uploading avatar with API:", err);
+    return {
+      success: false,
+      error: "Gagal terhubung ke server backend API.",
+    };
+  }
+}
+
+/**
+ * Deletes user avatar with Elysia API
+ */
+export async function deleteUserAvatarWithApi(token: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(`${API_URL}/users/me/avatar`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    });
+
+    const data = await res.json();
+    if (!res.ok || data.status !== "success") {
+      return {
+        success: false,
+        error: data.message || "Gagal menghapus foto profil.",
+      };
+    }
+
+    return {
+      success: true,
+    };
+  } catch (err) {
+    console.error("[Auth] Error deleting avatar with API:", err);
+    return {
+      success: false,
+      error: "Gagal terhubung ke server backend API.",
+    };
+  }
+}
+
