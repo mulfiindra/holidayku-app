@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 
 export interface AuthUser {
-  id: number;
+  id: string;
   name: string;
   email: string;
 }
@@ -46,6 +46,44 @@ export async function authenticateWithApi(email: string, password: string): Prom
     return {
       success: false,
       error: "Tidak dapat terhubung ke server backend API. Pastikan service API berjalan pada port 3001.",
+    };
+  }
+}
+
+/**
+ * Registers a new user with Elysia API
+ */
+export async function registerWithApi(name: string, email: string, password: string): Promise<{
+  success: boolean;
+  user?: AuthUser;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(`${API_URL}/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, password }),
+      cache: "no-store",
+    });
+
+    const data = await res.json();
+
+    if (!res.ok || data.status !== "success") {
+      return {
+        success: false,
+        error: data.message || "Gagal melakukan registrasi.",
+      };
+    }
+
+    return {
+      success: true,
+      user: data.user,
+    };
+  } catch (err) {
+    console.error("[Auth] Connection error to backend API during register:", err);
+    return {
+      success: false,
+      error: "Tidak dapat terhubung ke server backend API. Pastikan service API berjalan.",
     };
   }
 }

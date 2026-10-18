@@ -15,7 +15,7 @@ const sql = postgres(databaseUrl);
 // ── In-Memory Session Store ──────────────────────────────────────────────────
 // Session store with token-based lookup, cryptographic IDs, and 7-day expiration.
 interface SessionData {
-  userId: number;
+  userId: string;
   name: string;
   email: string;
   createdAt: number;
@@ -25,7 +25,7 @@ interface SessionData {
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const sessions = new Map<string, SessionData>();
 
-function createSession(user: { id: number; name: string; email: string }): { token: string; session: SessionData } {
+function createSession(user: { id: string; name: string; email: string }): { token: string; session: SessionData } {
   const token = randomBytes(32).toString("hex");
   const now = Date.now();
   const session: SessionData = {
@@ -118,6 +118,127 @@ const app = new Elysia()
   })
 
   // ── Authentication Endpoints ───────────────────────────────────────────────
+
+  // POST /auth/register
+  .post(
+    "/auth/register",
+    async ({ body, set }) => {
+      const { name, email, password } = body;
+
+      const trimmedName = name ? name.trim() : "";
+      const trimmedEmail = email ? email.trim() : "";
+
+      if (!trimmedName) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nama lengkap wajib diisi.",
+        };
+      }
+
+      if (trimmedName.length < 2 || trimmedName.length > 100) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nama lengkap harus memiliki panjang 2 hingga 100 karakter.",
+        };
+      }
+
+      if (!trimmedEmail) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Alamat email wajib diisi.",
+        };
+      }
+
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(trimmedEmail) || trimmedEmail.length > 255) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Format alamat email tidak valid.",
+        };
+      }
+
+      if (!password || password.length < 8) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Kata sandi minimal 8 karakter.",
+        };
+      }
+
+      if (password.length > 128) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Kata sandi maksimal 128 karakter.",
+        };
+      }
+
+      const normalizedEmail = trimmedEmail.toLowerCase();
+
+      // Check if email is already taken
+      const existingUsers = await sql`
+        SELECT id
+        FROM users
+        WHERE LOWER(email) = ${normalizedEmail}
+        LIMIT 1
+      `;
+
+      if (existingUsers.length > 0) {
+        set.status = 409;
+        return {
+          status: "error",
+          message: "Email sudah terdaftar. Silakan login atau gunakan email lain.",
+        };
+      }
+
+      // Hash password securely with bcrypt
+      const hashedPassword = bcrypt.hashSync(password, 10);
+
+      try {
+        const [newUser] = await sql`
+          INSERT INTO users (name, email, password, created_at, updated_at)
+          VALUES (${trimmedName}, ${normalizedEmail}, ${hashedPassword}, NOW(), NOW())
+          RETURNING id, name, email, created_at
+        `;
+
+        set.status = 201;
+        return {
+          status: "success",
+          message: "Registrasi berhasil. Silakan login dengan akun yang telah dibuat.",
+          user: {
+            id: newUser.id,
+            name: newUser.name,
+            email: newUser.email,
+          },
+        };
+      } catch (dbErr: any) {
+        if (dbErr?.code === "23505") {
+          set.status = 409;
+          return {
+            status: "error",
+            message: "Email sudah terdaftar. Silakan login atau gunakan email lain.",
+          };
+        }
+        console.error("[Register Error]", dbErr);
+        set.status = 500;
+        return {
+          status: "error",
+          message: "Terjadi kesalahan server saat mendaftarkan akun.",
+        };
+      }
+    },
+    {
+      body: t.Object({
+        name: t.String(),
+        email: t.String(),
+        password: t.String(),
+      }),
+    }
+  )
 
   // POST /auth/login
   .post(

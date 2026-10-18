@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { MapPin, Mail, Lock, Eye, EyeOff, ArrowLeft, AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
 
@@ -24,6 +24,10 @@ const t = {
     errorEmailInvalid: "Format email tidak valid.",
     demoNotice: "Akun Default Development:",
     useDemo: "Gunakan Akun Demo",
+    registeredTitle: "Registrasi Berhasil!",
+    registeredSubtitle: "Akun Anda telah berhasil dibuat. Silakan masuk menggunakan email dan kata sandi Anda.",
+    noAccount: "Belum punya akun?",
+    registerLink: "Daftar sekarang",
   },
   en: {
     back: "Back to Home",
@@ -41,21 +45,30 @@ const t = {
     errorEmailInvalid: "Please enter a valid email address.",
     demoNotice: "Development Default Account:",
     useDemo: "Use Demo Account",
+    registeredTitle: "Registration Successful!",
+    registeredSubtitle: "Your account has been created. Please sign in with your email and password.",
+    noAccount: "Don't have an account?",
+    registerLink: "Sign up now",
   },
 };
 
 function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const isRegistered = searchParams.get("registered") === "true";
+  const prefilledEmail = searchParams.get("email") || "";
 
   const [locale, setLocale] = useState<Locale>("id");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(prefilledEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [showRegisteredNotice, setShowRegisteredNotice] = useState(isRegistered);
 
-  // Ensure any query string (e.g. ?redirect=...) from browser history is cleanly removed
+  // Ensure any query string (e.g. ?redirect=... or registration query) from browser history is cleanly removed
   useEffect(() => {
     if (typeof window !== "undefined" && window.location.search) {
       window.history.replaceState(null, "", window.location.pathname);
@@ -68,11 +81,13 @@ function LoginForm() {
     setEmail("admin@holidayku.dev");
     setPassword("admin123456");
     setErrorMessage(null);
+    setShowRegisteredNotice(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setShowRegisteredNotice(false);
 
     // Validation
     const trimmedEmail = email.trim();
@@ -177,6 +192,20 @@ function LoginForm() {
             <p className="text-xs sm:text-sm text-[#6B7280] mt-1">{strings.subtitle}</p>
           </div>
 
+          {/* Feedback: Registered Success Notice */}
+          {showRegisteredNotice && (
+            <div
+              role="status"
+              className="mb-5 flex items-start gap-2.5 p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm rounded-xl"
+            >
+              <CheckCircle2 size={18} className="shrink-0 mt-0.5 text-emerald-600" />
+              <div>
+                <span className="font-semibold block">{strings.registeredTitle}</span>
+                <span className="text-emerald-700">{strings.registeredSubtitle}</span>
+              </div>
+            </div>
+          )}
+
           {/* Feedback: Error Message */}
           {errorMessage && (
             <div
@@ -256,7 +285,7 @@ function LoginForm() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? strings.hidePassword : strings.showPassword}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#9CA3AF] hover:text-[#4B5563] transition-colors focus:outline-none"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#9CA3AF] hover:text-[#4B5563] transition-colors focus:outline-none cursor-pointer"
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -280,8 +309,21 @@ function LoginForm() {
             </button>
           </form>
 
+          {/* Link to Register */}
+          <div className="mt-4 text-center">
+            <p className="text-xs text-[#6B7280]">
+              {strings.noAccount}{" "}
+              <Link
+                href="/register"
+                className="font-semibold text-[#F97316] hover:text-[#EA580C] hover:underline transition-colors"
+              >
+                {strings.registerLink}
+              </Link>
+            </p>
+          </div>
+
           {/* Dev Demo Account Box */}
-          <div className="mt-6 pt-5 border-t border-[#E5E7EB]">
+          <div className="mt-5 pt-4 border-t border-[#E5E7EB]">
             <div className="bg-[#FFF7ED] border border-[#FFEDD5] rounded-xl p-3 flex items-center justify-between text-xs">
               <div>
                 <span className="font-semibold text-[#C2410C] block">{strings.demoNotice}</span>

@@ -25,14 +25,14 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  // 2. Handle /login route
-  if (pathname === "/login") {
+  // 2. Handle /login & /register routes (redirect to /dashboard if already logged in)
+  if (pathname === "/login" || pathname === "/register") {
     if (isAuthenticated) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
     }
 
-    // If unauthenticated and there are query params (e.g. leftover ?redirect=...), clean them up
-    if (request.nextUrl.search) {
+    // Clean up leftover ?redirect=... query params on /login
+    if (pathname === "/login" && request.nextUrl.searchParams.has("redirect")) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
   }
@@ -44,5 +44,6 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/login",
+    "/register",
   ],
 };
