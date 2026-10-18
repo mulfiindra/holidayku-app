@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -17,8 +17,10 @@ import {
   X,
   User,
   Loader2,
+  ChevronDown,
 } from "lucide-react";
 import type { AuthUser } from "@/lib/auth";
+import { ToastProvider } from "@/context/ToastContext";
 
 interface DashboardShellProps {
   user: AuthUser;
@@ -68,6 +70,36 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on outside click or Escape key
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setUserDropdownOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setUserDropdownOpen(false);
+      }
+    }
+
+    if (userDropdownOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", handleKeyDown);
+    }
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [userDropdownOpen]);
 
   // Handle bfcache & back button after logout
   useEffect(() => {
@@ -115,7 +147,8 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
     ) || { name: "Dashboard" };
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] flex flex-col md:flex-row">
+    <ToastProvider>
+      <div className="min-h-screen bg-[#F9FAFB] flex flex-col md:flex-row">
       {/* ── DESKTOP SIDEBAR ──────────────────────────────────────────────── */}
       <aside className="hidden md:flex flex-col w-64 bg-white border-r border-[#E5E7EB] shrink-0 min-h-screen sticky top-0 h-screen">
         {/* Brand Logo */}
@@ -168,52 +201,6 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
             );
           })}
         </nav>
-
-        {/* User Profile & Logout at Bottom */}
-        <div className="p-3 border-t border-[#F3F4F6] bg-white">
-          <Link
-            href="/dashboard/profile"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#F9FAFB] hover:bg-[#FFF7ED] border border-[#F3F4F6] hover:border-[#FFEDD5] transition-all group cursor-pointer"
-            title="Buka Pengaturan Profil"
-          >
-            {user.avatarUrl ? (
-              <img
-                src={user.avatarUrl}
-                alt={user.name || "Foto Profil"}
-                className="w-8 h-8 rounded-full object-cover shrink-0 border border-[#FDBA74]"
-              />
-            ) : (
-              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-[#FFEDD5] text-[#C2410C] font-bold text-xs shrink-0 group-hover:bg-[#F97316] group-hover:text-white transition-colors">
-                {user.name ? user.name.charAt(0).toUpperCase() : "U"}
-              </div>
-            )}
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-semibold text-[#1F2937] group-hover:text-[#EA580C] truncate transition-colors">
-                {user.name || "Pengguna"}
-              </p>
-              <p className="text-[11px] text-[#6B7280] truncate">{user.email}</p>
-            </div>
-          </Link>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={isLoggingOut}
-            className="w-full mt-2 flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
-          >
-            {isLoggingOut ? (
-              <>
-                <Loader2 size={14} className="animate-spin text-red-600" />
-                <span>Memproses Logout...</span>
-              </>
-            ) : (
-              <>
-                <LogOut size={14} />
-                <span>Keluar (Logout)</span>
-              </>
-            )}
-          </button>
-        </div>
       </aside>
 
       {/* ── MOBILE TOPBAR & DRAWER ────────────────────────────────────────── */}
@@ -355,26 +342,122 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
               <span className="w-1.5 h-1.5 rounded-full bg-[#F97316] animate-pulse" />
               Sesi Aktif
             </span>
-            <Link
-              href="/dashboard/profile"
-              className="hidden sm:flex items-center gap-2 pl-3 border-l border-[#E5E7EB] hover:text-[#F97316] transition-colors cursor-pointer group"
-              title="Buka Pengaturan Profil"
-            >
-              {user.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name || "Foto Profil"}
-                  className="w-7 h-7 rounded-full object-cover shrink-0 border border-[#E5E7EB] group-hover:border-[#F97316]"
+            {/* User Avatar & Dropdown Menu */}
+            <div className="relative pl-3 border-l border-[#E5E7EB]" ref={dropdownRef}>
+              <button
+                type="button"
+                onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                aria-expanded={userDropdownOpen}
+                aria-haspopup="true"
+                className={`flex items-center gap-2 p-1.5 rounded-xl border transition-all cursor-pointer ${
+                  userDropdownOpen
+                    ? "bg-[#FFF7ED] border-[#FDBA74] shadow-xs"
+                    : "border-transparent hover:bg-[#F9FAFB] hover:border-[#E5E7EB]"
+                }`}
+                title="Buka Menu Pengguna"
+              >
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name || "Foto Profil"}
+                    className="w-7 h-7 rounded-full object-cover shrink-0 border border-[#FDBA74]"
+                  />
+                ) : (
+                  <div className="w-7 h-7 rounded-full bg-[#FFEDD5] text-[#C2410C] font-bold text-xs flex items-center justify-center shrink-0">
+                    {user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                  </div>
+                )}
+                <span className="hidden sm:inline-block text-xs font-semibold text-[#1F2937] max-w-[130px] truncate text-left">
+                  {user.name || "Pengguna"}
+                </span>
+                <ChevronDown
+                  size={14}
+                  className={`text-[#9CA3AF] transition-transform duration-200 ${
+                    userDropdownOpen ? "rotate-180 text-[#F97316]" : ""
+                  }`}
                 />
-              ) : (
-                <div className="w-7 h-7 rounded-full bg-[#F3F4F6] group-hover:bg-[#FFF7ED] flex items-center justify-center text-[#4B5563] group-hover:text-[#EA580C] text-xs font-semibold transition-colors">
-                  <User size={14} />
+              </button>
+
+              {/* Dropdown Menu Panel */}
+              {userDropdownOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-lg border border-[#E5E7EB] py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+                >
+                  {/* User Profile Summary Header */}
+                  <div className="px-4 py-3 border-b border-[#F3F4F6] flex items-center gap-3">
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.name || "Foto Profil"}
+                        className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#FDBA74]"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-[#FFEDD5] text-[#C2410C] font-bold text-sm flex items-center justify-center shrink-0">
+                        {user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-[#1F2937] truncate">
+                        {user.name || "Pengguna"}
+                      </p>
+                      <p className="text-[11px] text-[#6B7280] truncate">
+                        {user.email}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Dropdown Navigation Actions */}
+                  <div className="p-1.5 space-y-0.5">
+                    <Link
+                      href="/dashboard/profile"
+                      onClick={() => setUserDropdownOpen(false)}
+                      role="menuitem"
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-[#374151] hover:bg-[#FFF7ED] hover:text-[#EA580C] transition-colors group"
+                    >
+                      <div className="w-7 h-7 rounded-lg bg-[#F3F4F6] group-hover:bg-[#FFEDD5] flex items-center justify-center text-[#6B7280] group-hover:text-[#EA580C] transition-colors shrink-0">
+                        <User size={15} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <span className="font-semibold block">Profil Saya</span>
+                        <span className="text-[10px] text-[#9CA3AF] group-hover:text-[#EA580C]/80 block truncate">
+                          Kelola identitas, foto & sandi
+                        </span>
+                      </div>
+                    </Link>
+                  </div>
+
+                  {/* Divider */}
+                  <div className="border-t border-[#F3F4F6] my-1" />
+
+                  {/* Logout Button */}
+                  <div className="p-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserDropdownOpen(false);
+                        handleLogout();
+                      }}
+                      disabled={isLoggingOut}
+                      role="menuitem"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      {isLoggingOut ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin text-red-600" />
+                          <span>Memproses Logout...</span>
+                        </>
+                      ) : (
+                        <>
+                          <LogOut size={16} />
+                          <span>Keluar (Logout)</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               )}
-              <span className="text-xs font-medium text-[#374151] group-hover:text-[#F97316] max-w-[140px] truncate transition-colors">
-                {user.name || user.email}
-              </span>
-            </Link>
+            </div>
           </div>
         </header>
 
@@ -384,5 +467,6 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
         </main>
       </div>
     </div>
-  );
+  </ToastProvider>
+);
 }

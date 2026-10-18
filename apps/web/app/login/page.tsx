@@ -122,9 +122,8 @@ function LoginForm() {
       // Success
       setSuccess(true);
 
-      // Navigate cleanly to /dashboard
-      router.replace("/dashboard");
-      router.refresh();
+      // Deterministic full-page redirect to dashboard
+      window.location.replace("/dashboard");
     } catch (err) {
       console.error("[Login Error]", err);
       setErrorMessage(
@@ -298,10 +297,10 @@ function LoginForm() {
               disabled={loading || success}
               className="w-full mt-2 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-[#F97316] hover:bg-[#EA580C] active:scale-[0.99] transition-all shadow-xs focus:outline-none focus:ring-2 focus:ring-[#F97316] focus:ring-offset-2 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
             >
-              {loading ? (
+              {loading || success ? (
                 <>
                   <Loader2 size={16} className="animate-spin" />
-                  <span>{strings.loggingIn}</span>
+                  <span>{success ? (locale === "id" ? "Mengalihkan..." : "Redirecting...") : strings.loggingIn}</span>
                 </>
               ) : (
                 <span>{strings.loginButton}</span>

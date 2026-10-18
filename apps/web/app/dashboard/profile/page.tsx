@@ -20,6 +20,7 @@ import {
   X,
   Save,
 } from "lucide-react";
+import { useToast } from "@/context/ToastContext";
 
 interface UserProfile {
   id: string;
@@ -32,6 +33,7 @@ interface UserProfile {
 
 export default function ProfilePage() {
   const router = useRouter();
+  const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Profile data state
@@ -183,11 +185,23 @@ export default function ProfilePage() {
       setProfile((prev) => (prev ? { ...prev, name: trimmed } : null));
       setIsEditingName(false);
       setNameSuccess("Nama lengkap berhasil diperbarui!");
+      showToast({
+        type: "success",
+        title: "Profil Diperbarui",
+        message: "Nama lengkap Anda berhasil disimpan.",
+        duration: 4000,
+      });
       router.refresh();
       setTimeout(() => setNameSuccess(null), 4000);
     } catch (err) {
       console.error("[Save Name Error]", err);
       setNameError("Gagal terhubung ke server saat memperbarui nama.");
+      showToast({
+        type: "error",
+        title: "Gagal Menyimpan Nama",
+        message: "Gagal terhubung ke server saat memperbarui nama.",
+        duration: 4000,
+      });
     } finally {
       setSavingName(false);
     }
@@ -264,11 +278,23 @@ export default function ProfilePage() {
       setProfile((prev) => (prev ? { ...prev, avatarUrl: data.avatarUrl } : null));
       handleCancelAvatarPreview();
       setAvatarSuccess("Foto profil berhasil diperbarui!");
+      showToast({
+        type: "success",
+        title: "Foto Profil Diperbarui",
+        message: "Foto profil Anda berhasil diunggah dan diperbarui.",
+        duration: 4000,
+      });
       router.refresh();
       setTimeout(() => setAvatarSuccess(null), 4000);
     } catch (err) {
       console.error("[Upload Avatar Error]", err);
       setAvatarError("Gagal terhubung ke server saat mengunggah foto.");
+      showToast({
+        type: "error",
+        title: "Gagal Mengunggah Foto",
+        message: "Gagal terhubung ke server saat mengunggah foto.",
+        duration: 4000,
+      });
     } finally {
       setUploadingAvatar(false);
     }
@@ -292,17 +318,35 @@ export default function ProfilePage() {
 
       if (!res.ok || data.status !== "success") {
         setAvatarError(data.message || "Gagal menghapus foto profil.");
+        showToast({
+          type: "error",
+          title: "Gagal Menghapus Foto",
+          message: data.message || "Gagal menghapus foto profil.",
+          duration: 4000,
+        });
         return;
       }
 
       setProfile((prev) => (prev ? { ...prev, avatarUrl: null } : null));
       handleCancelAvatarPreview();
       setAvatarSuccess("Foto profil berhasil dihapus.");
+      showToast({
+        type: "success",
+        title: "Foto Profil Dihapus",
+        message: "Foto profil berhasil dihapus dan kembali ke avatar inisial.",
+        duration: 4000,
+      });
       router.refresh();
       setTimeout(() => setAvatarSuccess(null), 4000);
     } catch (err) {
       console.error("[Delete Avatar Error]", err);
       setAvatarError("Gagal terhubung ke server saat menghapus foto.");
+      showToast({
+        type: "error",
+        title: "Gagal Menghapus Foto",
+        message: "Gagal terhubung ke server saat menghapus foto.",
+        duration: 4000,
+      });
     } finally {
       setDeletingAvatar(false);
     }
@@ -354,10 +398,22 @@ export default function ProfilePage() {
       setNewPassword("");
       setConfirmPassword("");
       setPasswordSuccess("Kata sandi berhasil diubah! Sesi akun Anda tetap aman.");
+      showToast({
+        type: "success",
+        title: "Kata Sandi Berhasil Diubah",
+        message: "Kata sandi akun Anda berhasil diperbarui dan sesi saat ini tetap aman.",
+        duration: 4500,
+      });
       setTimeout(() => setPasswordSuccess(null), 5000);
     } catch (err) {
       console.error("[Change Password Error]", err);
       setPasswordError("Gagal terhubung ke server saat mengubah kata sandi.");
+      showToast({
+        type: "error",
+        title: "Gagal Mengubah Sandi",
+        message: "Gagal terhubung ke server saat mengubah kata sandi.",
+        duration: 4000,
+      });
     } finally {
       setSavingPassword(false);
     }

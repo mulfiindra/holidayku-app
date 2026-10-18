@@ -12,7 +12,7 @@ export default async function DashboardLayout({
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/login?session_cleared=1");
   }
 
   return <DashboardShell user={user}>{children}</DashboardShell>;
