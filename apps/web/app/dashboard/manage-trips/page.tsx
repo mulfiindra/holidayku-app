@@ -24,6 +24,7 @@ import {
   Check,
   Tag,
   AlertCircle,
+  ChevronDown,
 } from "lucide-react";
 import type { Trip } from "@/lib/trips";
 import { useToast } from "@/context/ToastContext";
@@ -37,7 +38,7 @@ export default function ManageTripsPage() {
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "solo" | "group">("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | "upcoming" | "past">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "ongoing" | "upcoming" | "past">("all");
 
   // Modals state
   const [selectedTripForDetail, setSelectedTripForDetail] = useState<Trip | null>(null);
@@ -105,8 +106,9 @@ export default function ManageTripsPage() {
       // Status filter
       const s = String(trip.start_date).split("T")[0];
       const e = String(trip.end_date).split("T")[0];
-      if (statusFilter === "upcoming" && e < todayStr) return false;
-      if (statusFilter === "past" && e >= todayStr) return false;
+      if (statusFilter === "upcoming" && todayStr >= s) return false;
+      if (statusFilter === "past" && todayStr <= e) return false;
+      if (statusFilter === "ongoing" && !(todayStr >= s && todayStr <= e)) return false;
 
       return true;
     });
@@ -283,12 +285,12 @@ export default function ManageTripsPage() {
     const eIso = String(e).split("T")[0];
 
     if (todayStr < sIso) {
-      return { label: "Mendatang", color: "bg-blue-50 text-blue-700 border-blue-200" };
+      return { key: "upcoming", label: "Mendatang", color: "bg-blue-50 text-blue-700 border-blue-200" };
     }
     if (todayStr > eIso) {
-      return { label: "Selesai", color: "bg-gray-100 text-gray-600 border-gray-200" };
+      return { key: "past", label: "Selesai", color: "bg-gray-100 text-gray-600 border-gray-200" };
     }
-    return { label: "Berlangsung", color: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+    return { key: "ongoing", label: "Sedang Berlangsung", color: "bg-emerald-50 text-emerald-700 border-emerald-200" };
   };
 
   return (
@@ -339,74 +341,45 @@ export default function ManageTripsPage() {
           )}
         </div>
 
-        {/* Filters */}
-        <div className="flex flex-wrap gap-2">
-          {/* Type Filter */}
-          <div className="inline-flex p-1 bg-gray-100 rounded-xl border border-gray-200">
-            <button
-              onClick={() => setTypeFilter("all")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                typeFilter === "all"
-                  ? "bg-white text-[#1F2937] shadow-2xs"
-                  : "text-[#6B7280] hover:text-[#1F2937]"
-              }`}
+        {/* Filters Comboboxes */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+          {/* Type Filter Combobox */}
+          <div className="relative min-w-[145px] sm:min-w-[160px] flex-1 sm:flex-none">
+            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none">
+              <User size={15} />
+            </div>
+            <select
+              id="type-filter"
+              aria-label="Filter berdasarkan jenis perjalanan"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as "all" | "solo" | "group")}
+              className="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] font-medium appearance-none focus:outline-none focus:border-[#F97316] transition-colors cursor-pointer shadow-2xs hover:border-gray-300"
             >
-              Semua Jenis
-            </button>
-            <button
-              onClick={() => setTypeFilter("solo")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                typeFilter === "solo"
-                  ? "bg-white text-[#EA580C] shadow-2xs"
-                  : "text-[#6B7280] hover:text-[#1F2937]"
-              }`}
-            >
-              Solo
-            </button>
-            <button
-              onClick={() => setTypeFilter("group")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                typeFilter === "group"
-                  ? "bg-white text-[#EA580C] shadow-2xs"
-                  : "text-[#6B7280] hover:text-[#1F2937]"
-              }`}
-            >
-              Group
-            </button>
+              <option value="all">Semua Jenis</option>
+              <option value="solo">Solo Trip</option>
+              <option value="group">Group Trip</option>
+            </select>
+            <ChevronDown size={15} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none" />
           </div>
 
-          {/* Status Filter */}
-          <div className="inline-flex p-1 bg-gray-100 rounded-xl border border-gray-200">
-            <button
-              onClick={() => setStatusFilter("all")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                statusFilter === "all"
-                  ? "bg-white text-[#1F2937] shadow-2xs"
-                  : "text-[#6B7280] hover:text-[#1F2937]"
-              }`}
+          {/* Status Filter Combobox */}
+          <div className="relative min-w-[185px] sm:min-w-[210px] flex-1 sm:flex-none">
+            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none">
+              <Calendar size={15} />
+            </div>
+            <select
+              id="status-filter"
+              aria-label="Filter berdasarkan status perjalanan"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as "all" | "ongoing" | "upcoming" | "past")}
+              className="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] font-medium appearance-none focus:outline-none focus:border-[#F97316] transition-colors cursor-pointer shadow-2xs hover:border-gray-300"
             >
-              Semua Status
-            </button>
-            <button
-              onClick={() => setStatusFilter("upcoming")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                statusFilter === "upcoming"
-                  ? "bg-white text-blue-600 shadow-2xs"
-                  : "text-[#6B7280] hover:text-[#1F2937]"
-              }`}
-            >
-              Mendatang
-            </button>
-            <button
-              onClick={() => setStatusFilter("past")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                statusFilter === "past"
-                  ? "bg-white text-gray-700 shadow-2xs"
-                  : "text-[#6B7280] hover:text-[#1F2937]"
-              }`}
-            >
-              Selesai
-            </button>
+              <option value="all">Semua Status</option>
+              <option value="ongoing">Sedang Berlangsung</option>
+              <option value="upcoming">Mendatang</option>
+              <option value="past">Selesai</option>
+            </select>
+            <ChevronDown size={15} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none" />
           </div>
         </div>
       </div>
@@ -508,8 +481,11 @@ export default function ManageTripsPage() {
                     </span>
 
                     <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${status.color}`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${status.color}`}
                     >
+                      {status.key === "ongoing" && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      )}
                       <span>{status.label}</span>
                     </span>
                   </div>
