@@ -20,11 +20,11 @@
   --color-surface:        #F9FAFB;
 
   /* Typography */
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-josefin-sans);
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-josefin-sans);
   --color-background: var(--color-white);
   --color-foreground: var(--color-text);
 }

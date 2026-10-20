@@ -1258,6 +1258,557 @@ const app = new Elysia()
     }
   })
 
+  // ── Itinerary Management Endpoints ──────────────────────────────────────────
+
+  // GET /trips/:id/itineraries - List all agendas for a trip (owner only)
+  .get("/trips/:id/itineraries", async ({ params: { id: tripId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const itineraries = await sql`
+      SELECT id, trip_id, date, time, activity, location, description
+      FROM itineraries
+      WHERE trip_id = ${tripId}
+      ORDER BY date ASC, time ASC NULLS LAST, id ASC
+    `;
+
+    return {
+      status: "success",
+      count: itineraries.length,
+      data: itineraries,
+    };
+  })
+
+  // POST /trips/:id/itineraries - Create new agenda in trip (owner only)
+  .post(
+    "/trips/:id/itineraries",
+    async ({ params: { id: tripId }, headers, body, set }) => {
+      const token = extractToken(headers as Record<string, string | undefined>);
+      const session = getSession(token);
+
+      if (!session) {
+        set.status = 401;
+        return {
+          status: "error",
+          message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+        };
+      }
+
+      const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (!uuidRegex.test(tripId)) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Perjalanan tidak ditemukan.",
+        };
+      }
+
+      // Verify trip ownership and get valid date range
+      const trips = await sql`
+        SELECT id, user_id, start_date, end_date
+        FROM trips
+        WHERE id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (trips.length === 0 || trips[0].user_id !== session.userId) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+        };
+      }
+
+      const trip = trips[0];
+      const payload = (body as Record<string, any>) || {};
+
+      const activity = payload.activity ? String(payload.activity).trim() : "";
+      const dateRaw = payload.date;
+      const timeRaw =
+        payload.time !== undefined && payload.time !== null && String(payload.time).trim() !== ""
+          ? String(payload.time).trim()
+          : null;
+      const location =
+        payload.location !== undefined && payload.location !== null && String(payload.location).trim() !== ""
+          ? String(payload.location).trim()
+          : null;
+      const description =
+        payload.description !== undefined && payload.description !== null && String(payload.description).trim() !== ""
+          ? String(payload.description).trim()
+          : null;
+
+      if (!activity) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nama aktivitas wajib diisi.",
+        };
+      }
+
+      if (activity.length > 255) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nama aktivitas maksimal 255 karakter.",
+        };
+      }
+
+      if (!dateRaw) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Tanggal agenda wajib diisi.",
+        };
+      }
+
+      const dateObj = new Date(dateRaw);
+      if (isNaN(dateObj.getTime())) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Format tanggal tidak valid.",
+        };
+      }
+
+      const dateIso = String(dateRaw).includes("T")
+        ? dateObj.toISOString().split("T")[0]
+        : String(dateRaw).split("T")[0];
+
+      const tripStartIso =
+        typeof trip.start_date === "string"
+          ? trip.start_date
+          : new Date(trip.start_date).toISOString().split("T")[0];
+      const tripEndIso =
+        typeof trip.end_date === "string"
+          ? trip.end_date
+          : new Date(trip.end_date).toISOString().split("T")[0];
+
+      if (dateIso < tripStartIso || dateIso > tripEndIso) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: `Tanggal agenda (${dateIso}) harus berada dalam rentang tanggal perjalanan (${tripStartIso} s.d. ${tripEndIso}).`,
+        };
+      }
+
+      if (timeRaw) {
+        const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/;
+        if (!timeRegex.test(timeRaw)) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Format waktu tidak valid (contoh: 09:00 atau 14:30).",
+          };
+        }
+      }
+
+      if (location && location.length > 255) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Lokasi maksimal 255 karakter.",
+        };
+      }
+
+      if (description && description.length > 1000) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Deskripsi maksimal 1000 karakter.",
+        };
+      }
+
+      try {
+        const [newItin] = await sql`
+          INSERT INTO itineraries (
+            trip_id, date, time, activity, location, description
+          )
+          VALUES (
+            ${tripId}, ${dateIso}, ${timeRaw}, ${activity}, ${location}, ${description}
+          )
+          RETURNING id, trip_id, date, time, activity, location, description
+        `;
+
+        set.status = 201;
+        return {
+          status: "success",
+          message: "Agenda berhasil ditambahkan.",
+          data: newItin,
+        };
+      } catch (err: any) {
+        console.error("[Create Itinerary Error]", err);
+        set.status = 500;
+        return {
+          status: "error",
+          message: "Terjadi kesalahan server saat menyimpan agenda.",
+        };
+      }
+    }
+  )
+
+  // GET /trips/:id/itineraries/:itineraryId - Detail of an agenda (owner only)
+  .get("/trips/:id/itineraries/:itineraryId", async ({ params: { id: tripId, itineraryId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(itineraryId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Agenda tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const itineraries = await sql`
+      SELECT id, trip_id, date, time, activity, location, description
+      FROM itineraries
+      WHERE id = ${itineraryId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (itineraries.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Agenda tidak ditemukan.",
+      };
+    }
+
+    return {
+      status: "success",
+      data: itineraries[0],
+    };
+  })
+
+  // PATCH /trips/:id/itineraries/:itineraryId - Edit agenda (owner only)
+  .patch(
+    "/trips/:id/itineraries/:itineraryId",
+    async ({ params: { id: tripId, itineraryId }, headers, body, set }) => {
+      const token = extractToken(headers as Record<string, string | undefined>);
+      const session = getSession(token);
+
+      if (!session) {
+        set.status = 401;
+        return {
+          status: "error",
+          message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+        };
+      }
+
+      const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (!uuidRegex.test(tripId) || !uuidRegex.test(itineraryId)) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Agenda tidak ditemukan.",
+        };
+      }
+
+      // Verify trip ownership
+      const trips = await sql`
+        SELECT id, user_id, start_date, end_date
+        FROM trips
+        WHERE id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (trips.length === 0 || trips[0].user_id !== session.userId) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+        };
+      }
+
+      const trip = trips[0];
+
+      // Verify itinerary exists in trip
+      const existingItin = await sql`
+        SELECT id, trip_id, date, time, activity, location, description
+        FROM itineraries
+        WHERE id = ${itineraryId} AND trip_id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (existingItin.length === 0) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Agenda tidak ditemukan.",
+        };
+      }
+
+      const current = existingItin[0];
+      const payload = (body as Record<string, any>) || {};
+
+      // Ignore client trying to change id, trip_id, or ownership
+      const activityVal =
+        payload.activity !== undefined
+          ? String(payload.activity).trim()
+          : current.activity;
+
+      if (!activityVal) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nama aktivitas wajib diisi.",
+        };
+      }
+
+      if (activityVal.length > 255) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nama aktivitas maksimal 255 karakter.",
+        };
+      }
+
+      let dateIso =
+        current.date instanceof Date
+          ? current.date.toISOString().split("T")[0]
+          : String(current.date).split("T")[0];
+
+      if (payload.date !== undefined) {
+        const dateRaw = payload.date;
+        const dateObj = new Date(dateRaw);
+        if (!dateRaw || isNaN(dateObj.getTime())) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Format tanggal tidak valid.",
+          };
+        }
+        dateIso = String(dateRaw).includes("T")
+          ? dateObj.toISOString().split("T")[0]
+          : String(dateRaw).split("T")[0];
+      }
+
+      // Validate date range against trip dates
+      const tripStartIso =
+        typeof trip.start_date === "string"
+          ? trip.start_date
+          : new Date(trip.start_date).toISOString().split("T")[0];
+      const tripEndIso =
+        typeof trip.end_date === "string"
+          ? trip.end_date
+          : new Date(trip.end_date).toISOString().split("T")[0];
+
+      if (dateIso < tripStartIso || dateIso > tripEndIso) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: `Tanggal agenda (${dateIso}) harus berada dalam rentang tanggal perjalanan (${tripStartIso} s.d. ${tripEndIso}).`,
+        };
+      }
+
+      let timeVal = current.time;
+      if (payload.time !== undefined) {
+        if (payload.time === null || String(payload.time).trim() === "") {
+          timeVal = null;
+        } else {
+          const trimmedTime = String(payload.time).trim();
+          const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/;
+          if (!timeRegex.test(trimmedTime)) {
+            set.status = 400;
+            return {
+              status: "error",
+              message: "Format waktu tidak valid (contoh: 09:00 atau 14:30).",
+            };
+          }
+          timeVal = trimmedTime;
+        }
+      }
+
+      let locationVal = current.location;
+      if (payload.location !== undefined) {
+        locationVal =
+          payload.location !== null && String(payload.location).trim() !== ""
+            ? String(payload.location).trim()
+            : null;
+        if (locationVal && locationVal.length > 255) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Lokasi maksimal 255 karakter.",
+          };
+        }
+      }
+
+      let descriptionVal = current.description;
+      if (payload.description !== undefined) {
+        descriptionVal =
+          payload.description !== null && String(payload.description).trim() !== ""
+            ? String(payload.description).trim()
+            : null;
+        if (descriptionVal && descriptionVal.length > 1000) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Deskripsi maksimal 1000 karakter.",
+          };
+        }
+      }
+
+      try {
+        const [updatedItin] = await sql`
+          UPDATE itineraries
+          SET
+            date = ${dateIso},
+            time = ${timeVal},
+            activity = ${activityVal},
+            location = ${locationVal},
+            description = ${descriptionVal}
+          WHERE id = ${itineraryId} AND trip_id = ${tripId}
+          RETURNING id, trip_id, date, time, activity, location, description
+        `;
+
+        return {
+          status: "success",
+          message: "Agenda berhasil diperbarui.",
+          data: updatedItin,
+        };
+      } catch (err: any) {
+        console.error("[Update Itinerary Error]", err);
+        set.status = 500;
+        return {
+          status: "error",
+          message: "Terjadi kesalahan server saat memperbarui agenda.",
+        };
+      }
+    }
+  )
+
+  // DELETE /trips/:id/itineraries/:itineraryId - Delete agenda (owner only)
+  .delete("/trips/:id/itineraries/:itineraryId", async ({ params: { id: tripId, itineraryId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(itineraryId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Agenda tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const existingItin = await sql`
+      SELECT id
+      FROM itineraries
+      WHERE id = ${itineraryId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (existingItin.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Agenda tidak ditemukan.",
+      };
+    }
+
+    try {
+      await sql`
+        DELETE FROM itineraries
+        WHERE id = ${itineraryId} AND trip_id = ${tripId}
+      `;
+
+      return {
+        status: "success",
+        message: "Agenda berhasil dihapus.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Itinerary Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menghapus agenda.",
+      };
+    }
+  })
+
   .listen(3001);
 
 console.log(`Elysia running on port ${app.server?.port}`);

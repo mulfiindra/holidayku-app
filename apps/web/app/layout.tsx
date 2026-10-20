@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Josefin_Sans } from "next/font/google";
 import "./globals.css";
 
-const geist = Geist({
+const josefinSans = Josefin_Sans({
   subsets: ["latin"],
-  variable: "--font-geist-sans",
+  variable: "--font-josefin-sans",
   display: "swap",
 });
 
@@ -30,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="id" className={`${geist.variable} scroll-smooth`}>
+    <html lang="id" className={`${josefinSans.variable} scroll-smooth`}>
       <body className="min-h-screen antialiased font-sans bg-white text-[#1F2937]">
         {children}
       </body>
