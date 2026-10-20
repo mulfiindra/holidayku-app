@@ -1809,6 +1809,578 @@ const app = new Elysia()
     }
   })
 
+  // ── TRANSPORTATIONS ENDPOINTS ──────────────────────────────────────────
+
+  // GET /trips/:id/transportations - List all transportations for a trip (owner only)
+  .get("/trips/:id/transportations", async ({ params: { id: tripId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    try {
+      const transportations = await sql`
+        SELECT id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+        FROM transportations
+        WHERE trip_id = ${tripId}
+        ORDER BY departure_time ASC NULLS LAST, id ASC
+      `;
+
+      return {
+        status: "success",
+        count: transportations.length,
+        data: transportations,
+      };
+    } catch (err: any) {
+      console.error("[Get Transportations Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memuat daftar transportasi.",
+      };
+    }
+  })
+
+  // POST /trips/:id/transportations - Add transportation (owner only)
+  .post("/trips/:id/transportations", async ({ params: { id: tripId }, headers, body, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+
+    const type = payload.type ? String(payload.type).trim() : "";
+    const provider =
+      payload.provider !== undefined && payload.provider !== null && String(payload.provider).trim() !== ""
+        ? String(payload.provider).trim()
+        : null;
+    const departure =
+      payload.departure !== undefined && payload.departure !== null && String(payload.departure).trim() !== ""
+        ? String(payload.departure).trim()
+        : null;
+    const destination =
+      payload.destination !== undefined && payload.destination !== null && String(payload.destination).trim() !== ""
+        ? String(payload.destination).trim()
+        : null;
+    const description =
+      payload.description !== undefined && payload.description !== null && String(payload.description).trim() !== ""
+        ? String(payload.description).trim()
+        : null;
+
+    if (!type) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Jenis transportasi wajib diisi.",
+      };
+    }
+
+    if (type.length > 50) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Jenis transportasi maksimal 50 karakter.",
+      };
+    }
+
+    if (provider && provider.length > 255) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nama armada/penyedia maksimal 255 karakter.",
+      };
+    }
+
+    if (departure && departure.length > 255) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Lokasi keberangkatan maksimal 255 karakter.",
+      };
+    }
+
+    if (destination && destination.length > 255) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Lokasi tujuan maksimal 255 karakter.",
+      };
+    }
+
+    if (description && description.length > 1000) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Catatan rincian maksimal 1000 karakter.",
+      };
+    }
+
+    let depTimeVal: Date | null = null;
+    if (payload.departure_time !== undefined && payload.departure_time !== null && String(payload.departure_time).trim() !== "") {
+      const depDate = new Date(payload.departure_time);
+      if (isNaN(depDate.getTime())) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Format waktu keberangkatan tidak valid.",
+        };
+      }
+      depTimeVal = depDate;
+    }
+
+    let arrTimeVal: Date | null = null;
+    if (payload.arrival_time !== undefined && payload.arrival_time !== null && String(payload.arrival_time).trim() !== "") {
+      const arrDate = new Date(payload.arrival_time);
+      if (isNaN(arrDate.getTime())) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Format waktu kedatangan tidak valid.",
+        };
+      }
+      arrTimeVal = arrDate;
+    }
+
+    if (depTimeVal && arrTimeVal && arrTimeVal < depTimeVal) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Waktu kedatangan tidak boleh lebih awal dari waktu keberangkatan.",
+      };
+    }
+
+    try {
+      const [newTransport] = await sql`
+        INSERT INTO transportations (
+          trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+        )
+        VALUES (
+          ${tripId}, ${type}, ${provider}, ${departure}, ${destination}, ${depTimeVal}, ${arrTimeVal}, ${description}
+        )
+        RETURNING id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+      `;
+
+      set.status = 201;
+      return {
+        status: "success",
+        message: "Transportasi berhasil ditambahkan.",
+        data: newTransport,
+      };
+    } catch (err: any) {
+      console.error("[Create Transportation Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menyimpan transportasi.",
+      };
+    }
+  })
+
+  // GET /trips/:id/transportations/:transportationId - Detail of a transportation (owner only)
+  .get("/trips/:id/transportations/:transportationId", async ({ params: { id: tripId, transportationId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(transportationId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Transportasi tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const transportations = await sql`
+      SELECT id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+      FROM transportations
+      WHERE id = ${transportationId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (transportations.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Transportasi tidak ditemukan.",
+      };
+    }
+
+    return {
+      status: "success",
+      data: transportations[0],
+    };
+  })
+
+  // PATCH /trips/:id/transportations/:transportationId - Edit transportation (owner only)
+  .patch(
+    "/trips/:id/transportations/:transportationId",
+    async ({ params: { id: tripId, transportationId }, headers, body, set }) => {
+      const token = extractToken(headers as Record<string, string | undefined>);
+      const session = getSession(token);
+
+      if (!session) {
+        set.status = 401;
+        return {
+          status: "error",
+          message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+        };
+      }
+
+      const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (!uuidRegex.test(tripId) || !uuidRegex.test(transportationId)) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Transportasi tidak ditemukan.",
+        };
+      }
+
+      // Verify trip ownership
+      const trips = await sql`
+        SELECT id, user_id
+        FROM trips
+        WHERE id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (trips.length === 0 || trips[0].user_id !== session.userId) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+        };
+      }
+
+      const existingTrans = await sql`
+        SELECT id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+        FROM transportations
+        WHERE id = ${transportationId} AND trip_id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (existingTrans.length === 0) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Transportasi tidak ditemukan.",
+        };
+      }
+
+      const current = existingTrans[0];
+      const payload = (body as Record<string, any>) || {};
+
+      let typeVal = current.type;
+      if (payload.type !== undefined) {
+        typeVal = String(payload.type).trim();
+        if (!typeVal) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Jenis transportasi wajib diisi.",
+          };
+        }
+        if (typeVal.length > 50) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Jenis transportasi maksimal 50 karakter.",
+          };
+        }
+      }
+
+      let providerVal = current.provider;
+      if (payload.provider !== undefined) {
+        providerVal =
+          payload.provider !== null && String(payload.provider).trim() !== ""
+            ? String(payload.provider).trim()
+            : null;
+        if (providerVal && providerVal.length > 255) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Nama armada/penyedia maksimal 255 karakter.",
+          };
+        }
+      }
+
+      let departureVal = current.departure;
+      if (payload.departure !== undefined) {
+        departureVal =
+          payload.departure !== null && String(payload.departure).trim() !== ""
+            ? String(payload.departure).trim()
+            : null;
+        if (departureVal && departureVal.length > 255) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Lokasi keberangkatan maksimal 255 karakter.",
+          };
+        }
+      }
+
+      let destinationVal = current.destination;
+      if (payload.destination !== undefined) {
+        destinationVal =
+          payload.destination !== null && String(payload.destination).trim() !== ""
+            ? String(payload.destination).trim()
+            : null;
+        if (destinationVal && destinationVal.length > 255) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Lokasi tujuan maksimal 255 karakter.",
+          };
+        }
+      }
+
+      let descriptionVal = current.description;
+      if (payload.description !== undefined) {
+        descriptionVal =
+          payload.description !== null && String(payload.description).trim() !== ""
+            ? String(payload.description).trim()
+            : null;
+        if (descriptionVal && descriptionVal.length > 1000) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Catatan rincian maksimal 1000 karakter.",
+          };
+        }
+      }
+
+      let depTimeVal = current.departure_time;
+      if (payload.departure_time !== undefined) {
+        if (payload.departure_time === null || String(payload.departure_time).trim() === "") {
+          depTimeVal = null;
+        } else {
+          const depDate = new Date(payload.departure_time);
+          if (isNaN(depDate.getTime())) {
+            set.status = 400;
+            return {
+              status: "error",
+              message: "Format waktu keberangkatan tidak valid.",
+            };
+          }
+          depTimeVal = depDate;
+        }
+      }
+
+      let arrTimeVal = current.arrival_time;
+      if (payload.arrival_time !== undefined) {
+        if (payload.arrival_time === null || String(payload.arrival_time).trim() === "") {
+          arrTimeVal = null;
+        } else {
+          const arrDate = new Date(payload.arrival_time);
+          if (isNaN(arrDate.getTime())) {
+            set.status = 400;
+            return {
+              status: "error",
+              message: "Format waktu kedatangan tidak valid.",
+            };
+          }
+          arrTimeVal = arrDate;
+        }
+      }
+
+      if (depTimeVal && arrTimeVal && new Date(arrTimeVal) < new Date(depTimeVal)) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Waktu kedatangan tidak boleh lebih awal dari waktu keberangkatan.",
+        };
+      }
+
+      try {
+        const [updatedTransport] = await sql`
+          UPDATE transportations
+          SET
+            type = ${typeVal},
+            provider = ${providerVal},
+            departure = ${departureVal},
+            destination = ${destinationVal},
+            departure_time = ${depTimeVal},
+            arrival_time = ${arrTimeVal},
+            description = ${descriptionVal}
+          WHERE id = ${transportationId} AND trip_id = ${tripId}
+          RETURNING id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+        `;
+
+        return {
+          status: "success",
+          message: "Transportasi berhasil diperbarui.",
+          data: updatedTransport,
+        };
+      } catch (err: any) {
+        console.error("[Update Transportation Error]", err);
+        set.status = 500;
+        return {
+          status: "error",
+          message: "Terjadi kesalahan server saat memperbarui transportasi.",
+        };
+      }
+    }
+  )
+
+  // DELETE /trips/:id/transportations/:transportationId - Delete transportation (owner only)
+  .delete("/trips/:id/transportations/:transportationId", async ({ params: { id: tripId, transportationId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(transportationId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Transportasi tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const existingTrans = await sql`
+      SELECT id
+      FROM transportations
+      WHERE id = ${transportationId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (existingTrans.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Transportasi tidak ditemukan.",
+      };
+    }
+
+    try {
+      await sql`
+        DELETE FROM transportations
+        WHERE id = ${transportationId} AND trip_id = ${tripId}
+      `;
+
+      return {
+        status: "success",
+        message: "Transportasi berhasil dihapus.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Transportation Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menghapus transportasi.",
+      };
+    }
+  })
+
   .listen(3001);
 
 console.log(`Elysia running on port ${app.server?.port}`);
