@@ -3550,6 +3550,401 @@ const app = new Elysia()
     }
   })
 
+  // ── CHECKLIST MANAGEMENT ENDPOINTS ──────────────────────────────────────
+
+  // GET /trips/:id/checklists - List checklist items & progress for trip (owner only)
+  .get("/trips/:id/checklists", async ({ params: { id: tripId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    try {
+      const items = await sql`
+        SELECT id, trip_id, item, is_completed
+        FROM checklists
+        WHERE trip_id = ${tripId}
+        ORDER BY is_completed ASC, item ASC, id ASC
+      `;
+
+      const totalItems = items.length;
+      const completedItems = items.filter((i) => i.is_completed).length;
+      const pendingItems = totalItems - completedItems;
+      const progressPercentage =
+        totalItems > 0 ? Number(((completedItems / totalItems) * 100).toFixed(1)) : 0;
+
+      return {
+        status: "success",
+        count: totalItems,
+        summary: {
+          total_items: totalItems,
+          completed_items: completedItems,
+          pending_items: pendingItems,
+          progress_percentage: progressPercentage,
+        },
+        data: items,
+      };
+    } catch (err: any) {
+      console.error("[Get Checklists Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memuat daftar checklist.",
+      };
+    }
+  })
+
+  // POST /trips/:id/checklists - Add checklist item (owner only)
+  .post("/trips/:id/checklists", async ({ params: { id: tripId }, headers, body, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const itemName = payload.item !== undefined ? String(payload.item).trim() : "";
+    const isCompleted = Boolean(payload.is_completed ?? false);
+
+    if (!itemName) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nama item checklist wajib diisi.",
+      };
+    }
+
+    if (itemName.length > 255) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nama item checklist maksimal 255 karakter.",
+      };
+    }
+
+    try {
+      const [newChecklist] = await sql`
+        INSERT INTO checklists (trip_id, item, is_completed)
+        VALUES (${tripId}, ${itemName}, ${isCompleted})
+        RETURNING id, trip_id, item, is_completed
+      `;
+
+      set.status = 201;
+      return {
+        status: "success",
+        message: "Item checklist berhasil ditambahkan.",
+        data: newChecklist,
+      };
+    } catch (err: any) {
+      console.error("[Create Checklist Item Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menambahkan item checklist.",
+      };
+    }
+  })
+
+  // GET /trips/:id/checklists/:checklistId - Detail of checklist item (owner only)
+  .get("/trips/:id/checklists/:checklistId", async ({ params: { id: tripId, checklistId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(checklistId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Item checklist tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const items = await sql`
+      SELECT id, trip_id, item, is_completed
+      FROM checklists
+      WHERE id = ${checklistId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (items.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Item checklist tidak ditemukan.",
+      };
+    }
+
+    return {
+      status: "success",
+      data: items[0],
+    };
+  })
+
+  // PATCH /trips/:id/checklists/:checklistId - Update item name or toggle status (owner only)
+  .patch(
+    "/trips/:id/checklists/:checklistId",
+    async ({ params: { id: tripId, checklistId }, headers, body, set }) => {
+      const token = extractToken(headers as Record<string, string | undefined>);
+      const session = getSession(token);
+
+      if (!session) {
+        set.status = 401;
+        return {
+          status: "error",
+          message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+        };
+      }
+
+      const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (!uuidRegex.test(tripId) || !uuidRegex.test(checklistId)) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Item checklist tidak ditemukan.",
+        };
+      }
+
+      // Verify trip ownership
+      const trips = await sql`
+        SELECT id, user_id
+        FROM trips
+        WHERE id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (trips.length === 0 || trips[0].user_id !== session.userId) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+        };
+      }
+
+      const existingItems = await sql`
+        SELECT id, item, is_completed
+        FROM checklists
+        WHERE id = ${checklistId} AND trip_id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (existingItems.length === 0) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Item checklist tidak ditemukan.",
+        };
+      }
+
+      const current = existingItems[0];
+      const payload = (body as Record<string, any>) || {};
+
+      let newItem = current.item;
+      if (payload.item !== undefined) {
+        const itemStr = String(payload.item).trim();
+        if (!itemStr) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Nama item checklist tidak boleh kosong.",
+          };
+        }
+        if (itemStr.length > 255) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Nama item checklist maksimal 255 karakter.",
+          };
+        }
+        newItem = itemStr;
+      }
+
+      const newIsCompleted =
+        payload.is_completed !== undefined ? Boolean(payload.is_completed) : current.is_completed;
+
+      try {
+        const [updated] = await sql`
+          UPDATE checklists
+          SET
+            item = ${newItem},
+            is_completed = ${newIsCompleted}
+          WHERE id = ${checklistId} AND trip_id = ${tripId}
+          RETURNING id, trip_id, item, is_completed
+        `;
+
+        return {
+          status: "success",
+          message: "Item checklist berhasil diperbarui.",
+          data: updated,
+        };
+      } catch (err: any) {
+        console.error("[Update Checklist Item Error]", err);
+        set.status = 500;
+        return {
+          status: "error",
+          message: "Terjadi kesalahan server saat memperbarui item checklist.",
+        };
+      }
+    }
+  )
+
+  // DELETE /trips/:id/checklists/:checklistId - Delete checklist item (owner only)
+  .delete("/trips/:id/checklists/:checklistId", async ({ params: { id: tripId, checklistId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(checklistId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Item checklist tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const existingItems = await sql`
+      SELECT id
+      FROM checklists
+      WHERE id = ${checklistId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (existingItems.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Item checklist tidak ditemukan.",
+      };
+    }
+
+    try {
+      await sql`
+        DELETE FROM checklists
+        WHERE id = ${checklistId} AND trip_id = ${tripId}
+      `;
+
+      return {
+        status: "success",
+        message: "Item checklist berhasil dihapus.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Checklist Item Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menghapus item checklist.",
+      };
+    }
+  })
+
   .listen(3001);
 
 console.log(`Elysia running on port ${app.server?.port}`);
