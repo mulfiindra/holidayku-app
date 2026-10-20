@@ -11,6 +11,7 @@ import {
   Compass,
   Calendar,
   Plane,
+  Wallet,
   CheckSquare,
   LogOut,
   Menu,
@@ -53,6 +54,11 @@ const navItems = [
     name: "Transportation",
     href: "/dashboard/transportation",
     icon: Plane,
+  },
+  {
+    name: "Budget",
+    href: "/dashboard/budget",
+    icon: Wallet,
   },
   {
     name: "Checklist",

@@ -2381,6 +2381,1175 @@ const app = new Elysia()
     }
   })
 
+  // ── BUDGET & EXPENSES ENDPOINTS ────────────────────────────────────────
+
+  // GET /trips/:id/budget-categories - List categories for trip (owner only)
+  .get("/trips/:id/budget-categories", async ({ params: { id: tripId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    try {
+      const categories = await sql`
+        SELECT 
+          bc.id, 
+          bc.trip_id, 
+          bc.name, 
+          bc.allocated_amount::numeric::float8 AS allocated_amount,
+          COALESCE(SUM(e.amount), 0)::numeric::float8 AS spent_amount,
+          COUNT(e.id)::int AS expense_count
+        FROM budget_categories bc
+        LEFT JOIN expenses e ON e.budget_category_id = bc.id
+        WHERE bc.trip_id = ${tripId}
+        GROUP BY bc.id, bc.trip_id, bc.name, bc.allocated_amount
+        ORDER BY bc.name ASC
+      `;
+
+      return {
+        status: "success",
+        count: categories.length,
+        data: categories,
+      };
+    } catch (err: any) {
+      console.error("[Get Budget Categories Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memuat kategori anggaran.",
+      };
+    }
+  })
+
+  // POST /trips/:id/budget-categories - Create budget category (owner only)
+  .post("/trips/:id/budget-categories", async ({ params: { id: tripId }, headers, body, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const name = payload.name ? String(payload.name).trim() : "";
+    const allocatedRaw = payload.allocated_amount;
+
+    if (!name) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nama kategori anggaran wajib diisi.",
+      };
+    }
+
+    if (name.length > 100) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nama kategori maksimal 100 karakter.",
+      };
+    }
+
+    if (allocatedRaw === undefined || allocatedRaw === null || String(allocatedRaw).trim() === "") {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Alokasi anggaran wajib diisi.",
+      };
+    }
+
+    const allocatedAmount = Number(allocatedRaw);
+    if (isNaN(allocatedAmount) || allocatedAmount < 0) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Alokasi anggaran harus berupa angka positif atau nol.",
+      };
+    }
+
+    if (allocatedAmount > 999999999999.99) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Alokasi anggaran melebihi batas maksimal.",
+      };
+    }
+
+    // Check duplicate category name in trip
+    const existing = await sql`
+      SELECT id FROM budget_categories
+      WHERE trip_id = ${tripId} AND LOWER(name) = LOWER(${name})
+      LIMIT 1
+    `;
+
+    if (existing.length > 0) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: `Kategori anggaran dengan nama '${name}' sudah ada pada perjalanan ini.`,
+      };
+    }
+
+    try {
+      const [newCategory] = await sql`
+        INSERT INTO budget_categories (trip_id, name, allocated_amount)
+        VALUES (${tripId}, ${name}, ${allocatedAmount})
+        RETURNING id, trip_id, name, allocated_amount::numeric::float8 AS allocated_amount
+      `;
+
+      set.status = 201;
+      return {
+        status: "success",
+        message: "Kategori anggaran berhasil ditambahkan.",
+        data: {
+          ...newCategory,
+          spent_amount: 0,
+          expense_count: 0,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Create Budget Category Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menyimpan kategori anggaran.",
+      };
+    }
+  })
+
+  // GET /trips/:id/budget-categories/:categoryId - Detail category (owner only)
+  .get("/trips/:id/budget-categories/:categoryId", async ({ params: { id: tripId, categoryId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(categoryId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Kategori anggaran tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const categories = await sql`
+      SELECT 
+        bc.id, 
+        bc.trip_id, 
+        bc.name, 
+        bc.allocated_amount::numeric::float8 AS allocated_amount,
+        COALESCE(SUM(e.amount), 0)::numeric::float8 AS spent_amount,
+        COUNT(e.id)::int AS expense_count
+      FROM budget_categories bc
+      LEFT JOIN expenses e ON e.budget_category_id = bc.id
+      WHERE bc.id = ${categoryId} AND bc.trip_id = ${tripId}
+      GROUP BY bc.id, bc.trip_id, bc.name, bc.allocated_amount
+      LIMIT 1
+    `;
+
+    if (categories.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Kategori anggaran tidak ditemukan.",
+      };
+    }
+
+    return {
+      status: "success",
+      data: categories[0],
+    };
+  })
+
+  // PATCH /trips/:id/budget-categories/:categoryId - Update category (owner only)
+  .patch(
+    "/trips/:id/budget-categories/:categoryId",
+    async ({ params: { id: tripId, categoryId }, headers, body, set }) => {
+      const token = extractToken(headers as Record<string, string | undefined>);
+      const session = getSession(token);
+
+      if (!session) {
+        set.status = 401;
+        return {
+          status: "error",
+          message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+        };
+      }
+
+      const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (!uuidRegex.test(tripId) || !uuidRegex.test(categoryId)) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Kategori anggaran tidak ditemukan.",
+        };
+      }
+
+      // Verify trip ownership
+      const trips = await sql`
+        SELECT id, user_id
+        FROM trips
+        WHERE id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (trips.length === 0 || trips[0].user_id !== session.userId) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+        };
+      }
+
+      const existingCat = await sql`
+        SELECT id, name, allocated_amount
+        FROM budget_categories
+        WHERE id = ${categoryId} AND trip_id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (existingCat.length === 0) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Kategori anggaran tidak ditemukan.",
+        };
+      }
+
+      const current = existingCat[0];
+      const payload = (body as Record<string, any>) || {};
+
+      let nameVal = current.name;
+      if (payload.name !== undefined) {
+        nameVal = String(payload.name).trim();
+        if (!nameVal) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Nama kategori anggaran tidak boleh kosong.",
+          };
+        }
+        if (nameVal.length > 100) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Nama kategori maksimal 100 karakter.",
+          };
+        }
+
+        // Duplicate name check
+        const dupCheck = await sql`
+          SELECT id FROM budget_categories
+          WHERE trip_id = ${tripId} AND LOWER(name) = LOWER(${nameVal}) AND id != ${categoryId}
+          LIMIT 1
+        `;
+        if (dupCheck.length > 0) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: `Kategori anggaran dengan nama '${nameVal}' sudah ada pada perjalanan ini.`,
+          };
+        }
+      }
+
+      let allocatedVal = Number(current.allocated_amount);
+      if (payload.allocated_amount !== undefined) {
+        allocatedVal = Number(payload.allocated_amount);
+        if (isNaN(allocatedVal) || allocatedVal < 0) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Alokasi anggaran harus berupa angka positif atau nol.",
+          };
+        }
+        if (allocatedVal > 999999999999.99) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Alokasi anggaran melebihi batas maksimal.",
+          };
+        }
+      }
+
+      try {
+        const [updated] = await sql`
+          UPDATE budget_categories
+          SET
+            name = ${nameVal},
+            allocated_amount = ${allocatedVal}
+          WHERE id = ${categoryId} AND trip_id = ${tripId}
+          RETURNING id, trip_id, name, allocated_amount::numeric::float8 AS allocated_amount
+        `;
+
+        return {
+          status: "success",
+          message: "Kategori anggaran berhasil diperbarui.",
+          data: updated,
+        };
+      } catch (err: any) {
+        console.error("[Update Budget Category Error]", err);
+        set.status = 500;
+        return {
+          status: "error",
+          message: "Terjadi kesalahan server saat memperbarui kategori anggaran.",
+        };
+      }
+    }
+  )
+
+  // DELETE /trips/:id/budget-categories/:categoryId - Delete category (owner only, protected if has expenses)
+  .delete("/trips/:id/budget-categories/:categoryId", async ({ params: { id: tripId, categoryId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(categoryId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Kategori anggaran tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const existingCat = await sql`
+      SELECT id
+      FROM budget_categories
+      WHERE id = ${categoryId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (existingCat.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Kategori anggaran tidak ditemukan.",
+      };
+    }
+
+    // Check if category still has associated expenses
+    const [expenseCountObj] = await sql`
+      SELECT COUNT(*)::int AS count
+      FROM expenses
+      WHERE budget_category_id = ${categoryId}
+    `;
+
+    if (expenseCountObj.count > 0) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: `Kategori tidak dapat dihapus karena masih memiliki ${expenseCountObj.count} transaksi pengeluaran. Hapus atau pindahkan transaksi tersebut terlebih dahulu.`,
+      };
+    }
+
+    try {
+      await sql`
+        DELETE FROM budget_categories
+        WHERE id = ${categoryId} AND trip_id = ${tripId}
+      `;
+
+      return {
+        status: "success",
+        message: "Kategori anggaran berhasil dihapus.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Budget Category Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menghapus kategori anggaran.",
+      };
+    }
+  })
+
+  // ── EXPENSES ENDPOINTS ─────────────────────────────────────────────────
+
+  // GET /trips/:id/expenses - List expenses for a trip (owner only)
+  .get("/trips/:id/expenses", async ({ params: { id: tripId }, query, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const categoryFilter = query?.categoryId ? String(query.categoryId).trim() : null;
+
+    try {
+      let expenses;
+      if (categoryFilter && uuidRegex.test(categoryFilter)) {
+        expenses = await sql`
+          SELECT 
+            e.id, 
+            e.trip_id, 
+            e.budget_category_id, 
+            bc.name AS category_name,
+            e.description, 
+            e.amount::numeric::float8 AS amount, 
+            e.expense_date
+          FROM expenses e
+          JOIN budget_categories bc ON bc.id = e.budget_category_id
+          WHERE e.trip_id = ${tripId} AND e.budget_category_id = ${categoryFilter}
+          ORDER BY e.expense_date DESC, e.id DESC
+        `;
+      } else {
+        expenses = await sql`
+          SELECT 
+            e.id, 
+            e.trip_id, 
+            e.budget_category_id, 
+            bc.name AS category_name,
+            e.description, 
+            e.amount::numeric::float8 AS amount, 
+            e.expense_date
+          FROM expenses e
+          JOIN budget_categories bc ON bc.id = e.budget_category_id
+          WHERE e.trip_id = ${tripId}
+          ORDER BY e.expense_date DESC, e.id DESC
+        `;
+      }
+
+      return {
+        status: "success",
+        count: expenses.length,
+        data: expenses,
+      };
+    } catch (err: any) {
+      console.error("[Get Expenses Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memuat daftar pengeluaran.",
+      };
+    }
+  })
+
+  // POST /trips/:id/expenses - Add an expense (owner only)
+  .post("/trips/:id/expenses", async ({ params: { id: tripId }, headers, body, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const description = payload.description ? String(payload.description).trim() : "";
+    const categoryId = payload.budget_category_id ? String(payload.budget_category_id).trim() : "";
+    const amountRaw = payload.amount;
+    const dateRaw = payload.expense_date;
+
+    if (!description) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Deskripsi pengeluaran wajib diisi.",
+      };
+    }
+
+    if (description.length > 255) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Deskripsi maksimal 255 karakter.",
+      };
+    }
+
+    if (!categoryId || !uuidRegex.test(categoryId)) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Kategori anggaran wajib dipilih.",
+      };
+    }
+
+    // Verify category belongs to this trip
+    const categoryCheck = await sql`
+      SELECT id, name
+      FROM budget_categories
+      WHERE id = ${categoryId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (categoryCheck.length === 0) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Kategori anggaran tidak valid atau tidak termasuk dalam perjalanan ini.",
+      };
+    }
+
+    if (amountRaw === undefined || amountRaw === null || String(amountRaw).trim() === "") {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nominal pengeluaran wajib diisi.",
+      };
+    }
+
+    const amount = Number(amountRaw);
+    if (isNaN(amount) || amount <= 0) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nominal pengeluaran harus berupa angka lebih dari 0.",
+      };
+    }
+
+    if (amount > 999999999999.99) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nominal pengeluaran melebihi batas maksimal.",
+      };
+    }
+
+    if (!dateRaw) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Tanggal transaksi pengeluaran wajib diisi.",
+      };
+    }
+
+    const dateObj = new Date(dateRaw);
+    if (isNaN(dateObj.getTime())) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Format tanggal tidak valid.",
+      };
+    }
+
+    const expenseDate = String(dateRaw).includes("T")
+      ? dateObj.toISOString().split("T")[0]
+      : String(dateRaw).split("T")[0];
+
+    try {
+      const [newExpense] = await sql`
+        INSERT INTO expenses (trip_id, budget_category_id, description, amount, expense_date)
+        VALUES (${tripId}, ${categoryId}, ${description}, ${amount}, ${expenseDate})
+        RETURNING id, trip_id, budget_category_id, description, amount::numeric::float8 AS amount, expense_date
+      `;
+
+      set.status = 201;
+      return {
+        status: "success",
+        message: "Pengeluaran berhasil dicatat.",
+        data: {
+          ...newExpense,
+          category_name: categoryCheck[0].name,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Create Expense Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat mencatat pengeluaran.",
+      };
+    }
+  })
+
+  // GET /trips/:id/expenses/:expenseId - Detail expense (owner only)
+  .get("/trips/:id/expenses/:expenseId", async ({ params: { id: tripId, expenseId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(expenseId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Pengeluaran tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const expenses = await sql`
+      SELECT 
+        e.id, 
+        e.trip_id, 
+        e.budget_category_id, 
+        bc.name AS category_name,
+        e.description, 
+        e.amount::numeric::float8 AS amount, 
+        e.expense_date
+      FROM expenses e
+      JOIN budget_categories bc ON bc.id = e.budget_category_id
+      WHERE e.id = ${expenseId} AND e.trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (expenses.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Pengeluaran tidak ditemukan.",
+      };
+    }
+
+    return {
+      status: "success",
+      data: expenses[0],
+    };
+  })
+
+  // PATCH /trips/:id/expenses/:expenseId - Edit expense (owner only)
+  .patch(
+    "/trips/:id/expenses/:expenseId",
+    async ({ params: { id: tripId, expenseId }, headers, body, set }) => {
+      const token = extractToken(headers as Record<string, string | undefined>);
+      const session = getSession(token);
+
+      if (!session) {
+        set.status = 401;
+        return {
+          status: "error",
+          message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+        };
+      }
+
+      const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (!uuidRegex.test(tripId) || !uuidRegex.test(expenseId)) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Pengeluaran tidak ditemukan.",
+        };
+      }
+
+      // Verify trip ownership
+      const trips = await sql`
+        SELECT id, user_id
+        FROM trips
+        WHERE id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (trips.length === 0 || trips[0].user_id !== session.userId) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+        };
+      }
+
+      const existingExp = await sql`
+        SELECT id, trip_id, budget_category_id, description, amount, expense_date
+        FROM expenses
+        WHERE id = ${expenseId} AND trip_id = ${tripId}
+        LIMIT 1
+      `;
+
+      if (existingExp.length === 0) {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Pengeluaran tidak ditemukan.",
+        };
+      }
+
+      const current = existingExp[0];
+      const payload = (body as Record<string, any>) || {};
+
+      let descVal = current.description;
+      if (payload.description !== undefined) {
+        descVal = String(payload.description).trim();
+        if (!descVal) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Deskripsi pengeluaran tidak boleh kosong.",
+          };
+        }
+        if (descVal.length > 255) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Deskripsi maksimal 255 karakter.",
+          };
+        }
+      }
+
+      let catIdVal = current.budget_category_id;
+      if (payload.budget_category_id !== undefined) {
+        const checkCatId = String(payload.budget_category_id).trim();
+        if (!checkCatId || !uuidRegex.test(checkCatId)) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Kategori anggaran tidak valid.",
+          };
+        }
+
+        const catCheck = await sql`
+          SELECT id FROM budget_categories
+          WHERE id = ${checkCatId} AND trip_id = ${tripId}
+          LIMIT 1
+        `;
+
+        if (catCheck.length === 0) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Kategori anggaran tidak termasuk dalam perjalanan ini.",
+          };
+        }
+        catIdVal = checkCatId;
+      }
+
+      let amountVal = Number(current.amount);
+      if (payload.amount !== undefined) {
+        amountVal = Number(payload.amount);
+        if (isNaN(amountVal) || amountVal <= 0) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Nominal pengeluaran harus berupa angka lebih dari 0.",
+          };
+        }
+        if (amountVal > 999999999999.99) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Nominal pengeluaran melebihi batas maksimal.",
+          };
+        }
+      }
+
+      let dateVal =
+        current.expense_date instanceof Date
+          ? current.expense_date.toISOString().split("T")[0]
+          : String(current.expense_date).split("T")[0];
+
+      if (payload.expense_date !== undefined) {
+        const dateObj = new Date(payload.expense_date);
+        if (isNaN(dateObj.getTime())) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Format tanggal tidak valid.",
+          };
+        }
+        dateVal = String(payload.expense_date).includes("T")
+          ? dateObj.toISOString().split("T")[0]
+          : String(payload.expense_date).split("T")[0];
+      }
+
+      try {
+        const [updated] = await sql`
+          UPDATE expenses
+          SET
+            description = ${descVal},
+            budget_category_id = ${catIdVal},
+            amount = ${amountVal},
+            expense_date = ${dateVal}
+          WHERE id = ${expenseId} AND trip_id = ${tripId}
+          RETURNING id, trip_id, budget_category_id, description, amount::numeric::float8 AS amount, expense_date
+        `;
+
+        const [catInfo] = await sql`SELECT name FROM budget_categories WHERE id = ${catIdVal}`;
+
+        return {
+          status: "success",
+          message: "Pengeluaran berhasil diperbarui.",
+          data: {
+            ...updated,
+            category_name: catInfo ? catInfo.name : "",
+          },
+        };
+      } catch (err: any) {
+        console.error("[Update Expense Error]", err);
+        set.status = 500;
+        return {
+          status: "error",
+          message: "Terjadi kesalahan server saat memperbarui pengeluaran.",
+        };
+      }
+    }
+  )
+
+  // DELETE /trips/:id/expenses/:expenseId - Delete expense (owner only)
+  .delete("/trips/:id/expenses/:expenseId", async ({ params: { id: tripId, expenseId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(expenseId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Pengeluaran tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const existingExp = await sql`
+      SELECT id
+      FROM expenses
+      WHERE id = ${expenseId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (existingExp.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Pengeluaran tidak ditemukan.",
+      };
+    }
+
+    try {
+      await sql`
+        DELETE FROM expenses
+        WHERE id = ${expenseId} AND trip_id = ${tripId}
+      `;
+
+      return {
+        status: "success",
+        message: "Pengeluaran berhasil dihapus.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Expense Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menghapus pengeluaran.",
+      };
+    }
+  })
+
+  // ── BUDGET SUMMARY ENDPOINT ────────────────────────────────────────────
+
+  // GET /trips/:id/budget-summary - Compute live summary from database (owner only)
+  .get("/trips/:id/budget-summary", async ({ params: { id: tripId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id
+      FROM trips
+      WHERE id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    try {
+      // 1. Total budget allocated
+      const [budgetAgg] = await sql`
+        SELECT 
+          COALESCE(SUM(allocated_amount), 0)::numeric::float8 AS total_budget,
+          COUNT(*)::int AS total_categories
+        FROM budget_categories
+        WHERE trip_id = ${tripId}
+      `;
+
+      // 2. Total expenses spent
+      const [expenseAgg] = await sql`
+        SELECT 
+          COALESCE(SUM(amount), 0)::numeric::float8 AS total_spent,
+          COUNT(*)::int AS total_expenses
+        FROM expenses
+        WHERE trip_id = ${tripId}
+      `;
+
+      // 3. Category breakdown
+      const categoriesBreakdown = await sql`
+        SELECT 
+          bc.id, 
+          bc.name, 
+          bc.allocated_amount::numeric::float8 AS allocated_amount,
+          COALESCE(SUM(e.amount), 0)::numeric::float8 AS spent_amount,
+          COUNT(e.id)::int AS expense_count
+        FROM budget_categories bc
+        LEFT JOIN expenses e ON e.budget_category_id = bc.id
+        WHERE bc.trip_id = ${tripId}
+        GROUP BY bc.id, bc.name, bc.allocated_amount
+        ORDER BY bc.name ASC
+      `;
+
+      const totalBudget = Number(budgetAgg.total_budget);
+      const totalSpent = Number(expenseAgg.total_spent);
+      const remainingBudget = totalBudget - totalSpent;
+      const usedPercentage = totalBudget > 0 ? Number(((totalSpent / totalBudget) * 100).toFixed(1)) : 0;
+      const isOverBudget = totalSpent > totalBudget;
+
+      const categoriesWithStats = categoriesBreakdown.map((c) => {
+        const catAlloc = Number(c.allocated_amount);
+        const catSpent = Number(c.spent_amount);
+        const catRemaining = catAlloc - catSpent;
+        const catPercent = catAlloc > 0 ? Number(((catSpent / catAlloc) * 100).toFixed(1)) : 0;
+        return {
+          id: c.id,
+          name: c.name,
+          allocated_amount: catAlloc,
+          spent_amount: catSpent,
+          remaining_amount: catRemaining,
+          used_percentage: catPercent,
+          is_over_budget: catSpent > catAlloc,
+          expense_count: c.expense_count,
+        };
+      });
+
+      return {
+        status: "success",
+        data: {
+          total_budget: totalBudget,
+          total_spent: totalSpent,
+          remaining_budget: remainingBudget,
+          used_percentage: usedPercentage,
+          is_over_budget: isOverBudget,
+          total_categories: budgetAgg.total_categories,
+          total_expenses: expenseAgg.total_expenses,
+          categories: categoriesWithStats,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Get Budget Summary Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menghitung ringkasan anggaran.",
+      };
+    }
+  })
+
   .listen(3001);
 
 console.log(`Elysia running on port ${app.server?.port}`);
