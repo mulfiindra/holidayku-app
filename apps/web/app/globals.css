@@ -20,11 +20,11 @@
   --color-surface:        #F9FAFB;
 
   /* Typography */
-  --font-sans: var(--font-josefin-sans);
+  --font-sans: var(--font-manrope);
 }
 
 @theme inline {
-  --font-sans: var(--font-josefin-sans);
+  --font-sans: var(--font-manrope);
   --color-background: var(--color-white);
   --color-foreground: var(--color-text);
 }

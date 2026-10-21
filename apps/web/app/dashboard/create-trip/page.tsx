@@ -13,6 +13,8 @@ import {
   AlertCircle,
   Loader2,
   Sparkles,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import { useToast } from "@/context/ToastContext";
 
@@ -26,6 +28,7 @@ export default function CreateTripPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [description, setDescription] = useState("");
+  const [members, setMembers] = useState<string[]>([]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -34,6 +37,29 @@ export default function CreateTripPage() {
     dates?: string;
     description?: string;
   }>({});
+
+  const handleTripTypeChange = (type: "solo" | "group") => {
+    setTripType(type);
+    if (type === "group" && members.length === 0) {
+      setMembers([""]);
+    }
+  };
+
+  const handleAddMember = () => {
+    setMembers((prev) => [...prev, ""]);
+  };
+
+  const handleMemberChange = (index: number, val: string) => {
+    setMembers((prev) => {
+      const updated = [...prev];
+      updated[index] = val;
+      return updated;
+    });
+  };
+
+  const handleRemoveMember = (index: number) => {
+    setMembers((prev) => prev.filter((_, i) => i !== index));
+  };
 
   // Reset state on mount or when returning to this page
   useEffect(() => {
@@ -91,6 +117,10 @@ export default function CreateTripPage() {
     setIsSubmitting(true);
 
     try {
+      const validMembers = members
+        .map((m) => m.trim())
+        .filter((m) => m.length > 0);
+
       const res = await fetch("/api/trips", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -101,6 +131,7 @@ export default function CreateTripPage() {
           startDate,
           endDate,
           description: description.trim() || undefined,
+          members: validMembers.length > 0 ? validMembers : undefined,
         }),
       });
 
@@ -117,11 +148,16 @@ export default function CreateTripPage() {
         return;
       }
 
+      const createdMemberCount = data.data?.members?.length || 0;
+
       // Show floating toast with auto-dismiss
       showToast({
         type: "success",
         title: "Perjalanan Berhasil Dibuat!",
-        message: `Perjalanan "${data.data?.trip_name}" siap dengan Trip Code: ${data.data?.trip_code}`,
+        message:
+          createdMemberCount > 0
+            ? `Perjalanan "${data.data?.trip_name}" dan ${createdMemberCount} kode akses anggota berhasil dibuat.`
+            : `Perjalanan "${data.data?.trip_name}" siap dengan Trip Code: ${data.data?.trip_code}`,
         duration: 4500,
       });
 
@@ -132,6 +168,7 @@ export default function CreateTripPage() {
       setStartDate("");
       setEndDate("");
       setDescription("");
+      setMembers([]);
       setFieldErrors({});
       setIsSubmitting(false);
 
@@ -264,7 +301,7 @@ export default function CreateTripPage() {
               <button
                 type="button"
                 disabled={isSubmitting}
-                onClick={() => setTripType("solo")}
+                onClick={() => handleTripTypeChange("solo")}
                 className={`p-3.5 rounded-xl text-center border-2 transition-all flex flex-col items-center gap-1 ${
                   tripType === "solo"
                     ? "border-[#F97316] bg-orange-50/60 shadow-xs"
@@ -291,7 +328,7 @@ export default function CreateTripPage() {
               <button
                 type="button"
                 disabled={isSubmitting}
-                onClick={() => setTripType("group")}
+                onClick={() => handleTripTypeChange("group")}
                 className={`p-3.5 rounded-xl text-center border-2 transition-all flex flex-col items-center gap-1 ${
                   tripType === "group"
                     ? "border-[#F97316] bg-orange-50/60 shadow-xs"
@@ -315,6 +352,72 @@ export default function CreateTripPage() {
                 <span className="text-[11px] text-[#6B7280]">Bersama teman / keluarga</span>
               </button>
             </div>
+          </div>
+
+          {/* Member Assignment Section */}
+          <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <label className="text-xs font-semibold text-[#374151] flex items-center gap-1.5">
+                  <Users size={15} className="text-[#F97316]" />
+                  <span>Daftar Anggota Perjalanan</span>
+                  <span className="text-[11px] font-normal text-[#9CA3AF]">(Opsional)</span>
+                </label>
+                <p className="text-[11px] text-[#6B7280] mt-0.5">
+                  Setiap anggota akan mendapatkan kode akses personal unik (MEM-XXXXXX) untuk melihat trip dan checklist mereka.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleAddMember}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F97316] bg-orange-50 hover:bg-orange-100 border border-orange-200/80 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Plus size={13} />
+                <span>Tambah Anggota</span>
+              </button>
+            </div>
+
+            {members.length === 0 ? (
+              <div className="text-center py-4 px-3 border border-dashed border-[#E5E7EB] rounded-lg text-xs text-[#6B7280] bg-[#FAFAFA]">
+                Belum ada anggota yang ditambahkan. Klik{" "}
+                <button
+                  type="button"
+                  onClick={handleAddMember}
+                  className="text-[#F97316] font-semibold hover:underline inline"
+                >
+                  Tambah Anggota
+                </button>{" "}
+                jika perjalanan ini diikuti oleh orang lain.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {members.map((member, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-[#9CA3AF] w-5 text-right">
+                      {idx + 1}.
+                    </span>
+                    <input
+                      type="text"
+                      disabled={isSubmitting}
+                      value={member}
+                      onChange={(e) => handleMemberChange(idx, e.target.value)}
+                      placeholder={`Nama anggota ${idx + 1} (contoh: Ujang, Siti)`}
+                      className="flex-1 px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-lg text-[#1F2937] placeholder-[#9CA3AF] focus:border-[#F97316] focus:outline-none transition-colors"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => handleRemoveMember(idx)}
+                      className="p-2 text-[#9CA3AF] hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                      title="Hapus baris anggota"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Dates */}

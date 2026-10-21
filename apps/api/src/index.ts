@@ -91,6 +91,97 @@ function extractToken(headers: Record<string, string | undefined>): string | und
   return undefined;
 }
 
+// ── In-Memory Member Session Store ───────────────────────────────────────────
+interface MemberSessionData {
+  memberId: string;
+  tripId: string;
+  name: string;
+  memberCode: string;
+  role: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+const MEMBER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const memberSessions = new Map<string, MemberSessionData>();
+
+function createMemberSession(member: {
+  id: string;
+  tripId: string;
+  name: string;
+  memberCode: string;
+  role: string;
+}): { token: string; session: MemberSessionData } {
+  const token = `mem_${randomBytes(32).toString("hex")}`;
+  const now = Date.now();
+  const session: MemberSessionData = {
+    memberId: member.id,
+    tripId: member.tripId,
+    name: member.name,
+    memberCode: member.memberCode,
+    role: member.role,
+    createdAt: now,
+    expiresAt: now + MEMBER_SESSION_TTL_MS,
+  };
+  memberSessions.set(token, session);
+  return { token, session };
+}
+
+function getMemberSession(token: string | undefined): MemberSessionData | null {
+  if (!token) return null;
+  const session = memberSessions.get(token);
+  if (!session) return null;
+
+  if (Date.now() > session.expiresAt) {
+    memberSessions.delete(token);
+    return null;
+  }
+  return session;
+}
+
+function destroyMemberSession(token: string | undefined): boolean {
+  if (!token) return false;
+  return memberSessions.delete(token);
+}
+
+function extractMemberToken(headers: Record<string, string | undefined>): string | undefined {
+  const authHeader = headers["authorization"];
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const candidate = authHeader.substring(7).trim();
+    if (candidate.startsWith("mem_")) return candidate;
+  }
+
+  const customHeader = headers["x-member-token"];
+  if (customHeader && customHeader.trim().startsWith("mem_")) {
+    return customHeader.trim();
+  }
+
+  const cookieHeader = headers["cookie"];
+  if (cookieHeader) {
+    const match = cookieHeader.match(/holidayku_member_session=([^;]+)/);
+    if (match) return decodeURIComponent(match[1]);
+  }
+
+  return undefined;
+}
+
+// Cryptographically secure, unique member code generator
+async function generateUniqueMemberCode(dbOrTx: any): Promise<string> {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const bytes = randomBytes(6);
+    let code = "MEM-";
+    for (let i = 0; i < 6; i++) {
+      code += chars[bytes[i] % chars.length];
+    }
+    const [existing] = await dbOrTx`
+      SELECT id FROM trip_members WHERE member_code = ${code} LIMIT 1
+    `;
+    if (!existing) return code;
+  }
+  return `MEM-${randomBytes(4).toString("hex").toUpperCase()}`;
+}
+
 const isProduction = process.env.NODE_ENV === "production";
 
 // ── Elysia App Setup ─────────────────────────────────────────────────────────
@@ -103,7 +194,7 @@ const app = new Elysia()
         "http://localhost:3001",
       ],
       credentials: true,
-      allowedHeaders: ["Content-Type", "Authorization", "Cookie"],
+      allowedHeaders: ["Content-Type", "Authorization", "Cookie", "X-Member-Token"],
       methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     })
   )
@@ -948,6 +1039,22 @@ const app = new Elysia()
         return { status: "error", message: "Deskripsi maksimal 1000 karakter." };
       }
 
+      // Parse and validate member names if provided
+      const rawMembers = payload.members;
+      const memberNames: string[] = [];
+      if (Array.isArray(rawMembers)) {
+        for (const item of rawMembers) {
+          const name = typeof item === "string" ? item.trim() : (item?.name ? String(item.name).trim() : "");
+          if (name) {
+            if (name.length < 2 || name.length > 100) {
+              set.status = 400;
+              return { status: "error", message: `Nama anggota "${name}" harus antara 2 hingga 100 karakter.` };
+            }
+            memberNames.push(name);
+          }
+        }
+      }
+
       // Generate unique trip code with collision retry
       const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
       let tripCode = "";
@@ -968,7 +1075,7 @@ const app = new Elysia()
       }
 
       try {
-        const [newTrip] = await sql.begin(async (tx) => {
+        const [newTrip, createdMembers] = await sql.begin(async (tx) => {
           const [t] = await tx`
             INSERT INTO trips (
               trip_code, trip_name, destination, trip_type,
@@ -984,21 +1091,36 @@ const app = new Elysia()
                       start_date, end_date, description, created_at, updated_at
           `;
 
-          // Add creator as admin in trip_members for backward/future collaboration support
+          // Add creator as admin in trip_members
           await tx`
-            INSERT INTO trip_members (trip_id, user_id, role, joined_at)
-            VALUES (${t.id}, ${session.userId}, 'admin', NOW())
-            ON CONFLICT (trip_id, user_id) DO NOTHING
+            INSERT INTO trip_members (trip_id, user_id, name, role, status, joined_at, created_at, updated_at)
+            VALUES (${t.id}, ${session.userId}, ${session.name}, 'admin', 'active', NOW(), NOW(), NOW())
+            ON CONFLICT (trip_id, user_id) DO UPDATE SET name = EXCLUDED.name, updated_at = NOW()
           `;
 
-          return [t];
+          // Generate unique codes and insert each member atomically
+          const membersList: any[] = [];
+          for (const mName of memberNames) {
+            const memberCode = await generateUniqueMemberCode(tx);
+            const [m] = await tx`
+              INSERT INTO trip_members (trip_id, name, member_code, role, status, joined_at, created_at, updated_at)
+              VALUES (${t.id}, ${mName}, ${memberCode}, 'member', 'active', NOW(), NOW(), NOW())
+              RETURNING id, trip_id, name, member_code, role, status, created_at
+            `;
+            membersList.push(m);
+          }
+
+          return [t, membersList];
         });
 
         set.status = 201;
         return {
           status: "success",
           message: "Perjalanan berhasil dibuat.",
-          data: newTrip,
+          data: {
+            ...newTrip,
+            members: createdMembers,
+          },
         };
       } catch (err: any) {
         console.error("[Create Trip Error]", err);
@@ -1049,10 +1171,20 @@ const app = new Elysia()
       };
     }
 
+    const members = await sql`
+      SELECT id, trip_id, user_id, name, member_code, role, status, joined_at, created_at
+      FROM trip_members
+      WHERE trip_id = ${id}
+      ORDER BY role ASC, created_at ASC
+    `;
+
     const { user_id, ...safeTrip } = trips[0];
     return {
       status: "success",
-      data: safeTrip,
+      data: {
+        ...safeTrip,
+        members,
+      },
     };
   })
 
@@ -1254,6 +1386,316 @@ const app = new Elysia()
       return {
         status: "error",
         message: "Terjadi kesalahan server saat menghapus perjalanan.",
+      };
+    }
+  })
+
+  // ── Trip Member Management Endpoints (Admin/Owner) ──────────────────────────
+
+  // GET /trips/:id/members - List members of a trip (owner only)
+  .get("/trips/:id/members", async ({ params: { id: tripId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id FROM trips WHERE id = ${tripId} LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const members = await sql`
+      SELECT id, trip_id, user_id, name, member_code, role, status, joined_at, created_at
+      FROM trip_members
+      WHERE trip_id = ${tripId}
+      ORDER BY role ASC, created_at ASC
+    `;
+
+    return {
+      status: "success",
+      count: members.length,
+      data: members,
+    };
+  })
+
+  // POST /trips/:id/members - Add new member to an existing trip (owner only)
+  .post("/trips/:id/members", async ({ params: { id: tripId }, headers, body, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id FROM trips WHERE id = ${tripId} LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const name = payload.name ? String(payload.name).trim() : "";
+
+    if (!name) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nama anggota wajib diisi.",
+      };
+    }
+
+    if (name.length < 2 || name.length > 100) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nama anggota harus memiliki panjang 2 hingga 100 karakter.",
+      };
+    }
+
+    try {
+      const memberCode = await generateUniqueMemberCode(sql);
+      const [newMember] = await sql`
+        INSERT INTO trip_members (trip_id, name, member_code, role, status, joined_at, created_at, updated_at)
+        VALUES (${tripId}, ${name}, ${memberCode}, 'member', 'active', NOW(), NOW(), NOW())
+        RETURNING id, trip_id, name, member_code, role, status, created_at
+      `;
+
+      set.status = 201;
+      return {
+        status: "success",
+        message: "Anggota perjalanan berhasil ditambahkan.",
+        data: newMember,
+      };
+    } catch (err: any) {
+      console.error("[Add Member Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menambahkan anggota perjalanan.",
+      };
+    }
+  })
+
+  // PATCH /trips/:id/members/:memberId - Update member (name, status) (owner only)
+  .patch("/trips/:id/members/:memberId", async ({ params: { id: tripId, memberId }, headers, body, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(memberId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Data anggota tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id FROM trips WHERE id = ${tripId} LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const existingMember = await sql`
+      SELECT id, trip_id, user_id, name, member_code, role, status
+      FROM trip_members
+      WHERE id = ${memberId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (existingMember.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Anggota tidak ditemukan pada perjalanan ini.",
+      };
+    }
+
+    const current = existingMember[0];
+    const payload = (body as Record<string, any>) || {};
+
+    let newName = current.name;
+    if (payload.name !== undefined) {
+      const trimmed = String(payload.name).trim();
+      if (!trimmed || trimmed.length < 2 || trimmed.length > 100) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nama anggota harus memiliki panjang 2 hingga 100 karakter.",
+        };
+      }
+      newName = trimmed;
+    }
+
+    let newStatus = current.status;
+    if (payload.status !== undefined) {
+      const s = String(payload.status).trim().toLowerCase();
+      if (s !== "active" && s !== "inactive") {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Status anggota harus berupa 'active' atau 'inactive'.",
+        };
+      }
+      newStatus = s;
+    }
+
+    try {
+      const [updated] = await sql`
+        UPDATE trip_members
+        SET name = ${newName}, status = ${newStatus}, updated_at = NOW()
+        WHERE id = ${memberId} AND trip_id = ${tripId}
+        RETURNING id, trip_id, user_id, name, member_code, role, status, updated_at
+      `;
+
+      return {
+        status: "success",
+        message: "Data anggota berhasil diperbarui.",
+        data: updated,
+      };
+    } catch (err: any) {
+      console.error("[Update Member Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memperbarui data anggota.",
+      };
+    }
+  })
+
+  // DELETE /trips/:id/members/:memberId - Remove member from trip (owner only)
+  .delete("/trips/:id/members/:memberId", async ({ params: { id: tripId, memberId }, headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(tripId) || !uuidRegex.test(memberId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Data anggota tidak ditemukan.",
+      };
+    }
+
+    // Verify trip ownership
+    const trips = await sql`
+      SELECT id, user_id FROM trips WHERE id = ${tripId} LIMIT 1
+    `;
+
+    if (trips.length === 0 || trips[0].user_id !== session.userId) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan atau Anda tidak memiliki akses.",
+      };
+    }
+
+    const existingMember = await sql`
+      SELECT id, trip_id, user_id, role
+      FROM trip_members
+      WHERE id = ${memberId} AND trip_id = ${tripId}
+      LIMIT 1
+    `;
+
+    if (existingMember.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Anggota tidak ditemukan.",
+      };
+    }
+
+    // Cannot delete the trip owner / admin
+    if (existingMember[0].role === "admin" && existingMember[0].user_id === session.userId) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Pembuat perjalanan (admin) tidak dapat dihapus dari daftar anggota.",
+      };
+    }
+
+    try {
+      await sql`
+        DELETE FROM trip_members
+        WHERE id = ${memberId} AND trip_id = ${tripId}
+      `;
+
+      return {
+        status: "success",
+        message: "Anggota berhasil dihapus dari perjalanan.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Member Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menghapus anggota.",
       };
     }
   })
@@ -2921,9 +3363,12 @@ const app = new Elysia()
             bc.name AS category_name,
             e.description, 
             e.amount::numeric::float8 AS amount, 
-            e.expense_date
+            e.expense_date,
+            e.member_id,
+            tm.name AS member_name
           FROM expenses e
           JOIN budget_categories bc ON bc.id = e.budget_category_id
+          LEFT JOIN trip_members tm ON tm.id = e.member_id
           WHERE e.trip_id = ${tripId} AND e.budget_category_id = ${categoryFilter}
           ORDER BY e.expense_date DESC, e.id DESC
         `;
@@ -2936,9 +3381,12 @@ const app = new Elysia()
             bc.name AS category_name,
             e.description, 
             e.amount::numeric::float8 AS amount, 
-            e.expense_date
+            e.expense_date,
+            e.member_id,
+            tm.name AS member_name
           FROM expenses e
           JOIN budget_categories bc ON bc.id = e.budget_category_id
+          LEFT JOIN trip_members tm ON tm.id = e.member_id
           WHERE e.trip_id = ${tripId}
           ORDER BY e.expense_date DESC, e.id DESC
         `;
@@ -3594,7 +4042,7 @@ const app = new Elysia()
       const items = await sql`
         SELECT id, trip_id, item, is_completed
         FROM checklists
-        WHERE trip_id = ${tripId}
+        WHERE trip_id = ${tripId} AND member_id IS NULL
         ORDER BY is_completed ASC, item ASC, id ASC
       `;
 
@@ -3943,6 +4391,893 @@ const app = new Elysia()
         message: "Terjadi kesalahan server saat menghapus item checklist.",
       };
     }
+  })
+
+  // ── MEMBER PERSONAL ACCESS ENDPOINTS ──────────────────────────────────────
+
+  // POST /member/auth - Validate individual member access code and issue session
+  .post(
+    "/member/auth",
+    async ({ body, set }) => {
+      const payload = (body as Record<string, any>) || {};
+      const rawCode = payload.code ? String(payload.code).trim().toUpperCase() : "";
+
+      if (!rawCode) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Kode akses wajib diisi.",
+        };
+      }
+
+      const members = await sql`
+        SELECT 
+          tm.id, tm.trip_id, tm.name, tm.member_code, tm.role, tm.status,
+          t.id AS trip_internal_id, t.trip_code, t.trip_name, t.destination,
+          t.trip_type, t.start_date, t.end_date, t.description
+        FROM trip_members tm
+        JOIN trips t ON t.id = tm.trip_id
+        WHERE UPPER(TRIM(tm.member_code)) = ${rawCode}
+        LIMIT 1
+      `;
+
+      if (members.length === 0 || members[0].status !== "active") {
+        set.status = 401;
+        return {
+          status: "error",
+          message: "Kode akses tidak valid atau tidak aktif.",
+        };
+      }
+
+      const memberRow = members[0];
+      const { token } = createMemberSession({
+        id: memberRow.id,
+        tripId: memberRow.trip_id,
+        name: memberRow.name || "Member",
+        memberCode: memberRow.member_code,
+        role: memberRow.role || "member",
+      });
+
+      // Set cookie header for member session
+      const cookieOptions = [
+        `holidayku_member_session=${encodeURIComponent(token)}`,
+        "Path=/",
+        "HttpOnly",
+        "SameSite=Lax",
+        `Max-Age=${7 * 24 * 60 * 60}`,
+        ...(isProduction ? ["Secure"] : []),
+      ].join("; ");
+
+      set.headers["Set-Cookie"] = cookieOptions;
+
+      return {
+        status: "success",
+        message: "Akses member berhasil diverifikasi.",
+        token,
+        member: {
+          id: memberRow.id,
+          name: memberRow.name,
+          role: memberRow.role,
+          member_code: memberRow.member_code,
+        },
+        trip: {
+          id: memberRow.trip_internal_id,
+          trip_code: memberRow.trip_code,
+          trip_name: memberRow.trip_name,
+          destination: memberRow.destination,
+          trip_type: memberRow.trip_type,
+          start_date: memberRow.start_date,
+          end_date: memberRow.end_date,
+          description: memberRow.description,
+        },
+      };
+    },
+    {
+      body: t.Object({
+        code: t.String(),
+      }),
+    }
+  )
+
+  // GET /member/trip - Member trip details (including itinerary, transportation, and budget categories)
+  .get("/member/trip", async ({ headers, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+      };
+    }
+
+    const [trip] = await sql`
+      SELECT id, trip_code, trip_name, destination, trip_type, start_date, end_date, description
+      FROM trips
+      WHERE id = ${session.tripId}
+      LIMIT 1
+    `;
+
+    if (!trip) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Perjalanan tidak ditemukan.",
+      };
+    }
+
+    const itineraries = await sql`
+      SELECT id, trip_id, date, time, activity, location, description
+      FROM itineraries
+      WHERE trip_id = ${session.tripId}
+      ORDER BY date ASC, time ASC NULLS LAST, id ASC
+    `;
+
+    const transportations = await sql`
+      SELECT id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+      FROM transportations
+      WHERE trip_id = ${session.tripId}
+      ORDER BY departure_time ASC NULLS LAST, id ASC
+    `;
+
+    const budgetCategories = await sql`
+      SELECT id, trip_id, name, allocated_amount::numeric::float8 AS allocated_amount
+      FROM budget_categories
+      WHERE trip_id = ${session.tripId}
+      ORDER BY name ASC
+    `;
+
+    return {
+      status: "success",
+      member: {
+        id: session.memberId,
+        name: session.name,
+        role: session.role,
+        member_code: session.memberCode,
+      },
+      trip,
+      itineraries,
+      transportations,
+      budget_categories: budgetCategories,
+    };
+  })
+
+  // GET /member/checklists - Get admin reference checklists and member's own personal checklists
+  .get("/member/checklists", async ({ headers, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+      };
+    }
+
+    // Reference checklists from admin (shared, read-only for member)
+    const adminChecklists = await sql`
+      SELECT id, trip_id, item, is_completed
+      FROM checklists
+      WHERE trip_id = ${session.tripId} AND member_id IS NULL
+      ORDER BY item ASC, id ASC
+    `;
+
+    // Personal checklists owned by this member (max 5)
+    const personalChecklists = await sql`
+      SELECT id, trip_id, item, is_completed
+      FROM checklists
+      WHERE trip_id = ${session.tripId} AND member_id = ${session.memberId}
+      ORDER BY id ASC
+    `;
+
+    const totalPersonal = personalChecklists.length;
+    const completedPersonal = personalChecklists.filter((i) => i.is_completed).length;
+
+    return {
+      status: "success",
+      admin_checklists: adminChecklists,
+      personal_checklists: personalChecklists,
+      summary: {
+        total_personal: totalPersonal,
+        completed_personal: completedPersonal,
+        max_personal: 5,
+        can_add: totalPersonal < 5,
+      },
+    };
+  })
+
+  // POST /member/checklists - Add personal checklist item (strictly maximum 5 per member)
+  .post("/member/checklists", async ({ headers, body, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+      };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const itemName = payload.item !== undefined ? String(payload.item).trim() : "";
+    const isCompleted = Boolean(payload.is_completed ?? false);
+
+    if (!itemName) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nama item checklist wajib diisi.",
+      };
+    }
+
+    if (itemName.length > 255) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nama item checklist maksimal 255 karakter.",
+      };
+    }
+
+    try {
+      const newItem = await sql.begin(async (tx) => {
+        // Enforce max 5 items in transaction
+        const [countRow] = await tx`
+          SELECT COUNT(*)::int AS count
+          FROM checklists
+          WHERE trip_id = ${session.tripId} AND member_id = ${session.memberId}
+        `;
+
+        if (countRow.count >= 5) {
+          throw new Error("LIMIT_EXCEEDED");
+        }
+
+        const [created] = await tx`
+          INSERT INTO checklists (trip_id, member_id, item, is_completed)
+          VALUES (${session.tripId}, ${session.memberId}, ${itemName}, ${isCompleted})
+          RETURNING id, trip_id, member_id, item, is_completed
+        `;
+        return created;
+      });
+
+      set.status = 201;
+      return {
+        status: "success",
+        message: "Item checklist pribadi berhasil ditambahkan.",
+        data: newItem,
+      };
+    } catch (err: any) {
+      if (err?.message === "LIMIT_EXCEEDED") {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Batas maksimal 5 checklist pribadi telah tercapai.",
+        };
+      }
+      console.error("[Create Member Checklist Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menambahkan checklist pribadi.",
+      };
+    }
+  })
+
+  // PATCH /member/checklists/:checklistId - Toggle status or update personal checklist item
+  .patch("/member/checklists/:checklistId", async ({ params: { checklistId }, headers, body, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(checklistId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Item checklist tidak ditemukan.",
+      };
+    }
+
+    const items = await sql`
+      SELECT id, trip_id, member_id, item, is_completed
+      FROM checklists
+      WHERE id = ${checklistId} AND trip_id = ${session.tripId}
+      LIMIT 1
+    `;
+
+    if (items.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Item checklist tidak ditemukan.",
+      };
+    }
+
+    const current = items[0];
+
+    // Security check: cannot edit admin reference checklist
+    if (current.member_id === null) {
+      set.status = 403;
+      return {
+        status: "error",
+        message: "Checklist referensi admin tidak dapat diubah oleh member.",
+      };
+    }
+
+    // Security check: cannot edit other members' checklist
+    if (current.member_id !== session.memberId) {
+      set.status = 403;
+      return {
+        status: "error",
+        message: "Anda tidak memiliki akses untuk mengubah checklist ini.",
+      };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    let newItem = current.item;
+    if (payload.item !== undefined) {
+      const itemStr = String(payload.item).trim();
+      if (!itemStr) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nama item checklist tidak boleh kosong.",
+        };
+      }
+      if (itemStr.length > 255) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nama item checklist maksimal 255 karakter.",
+        };
+      }
+      newItem = itemStr;
+    }
+
+    const newIsCompleted =
+      payload.is_completed !== undefined ? Boolean(payload.is_completed) : current.is_completed;
+
+    try {
+      const [updated] = await sql`
+        UPDATE checklists
+        SET item = ${newItem}, is_completed = ${newIsCompleted}
+        WHERE id = ${checklistId} AND trip_id = ${session.tripId} AND member_id = ${session.memberId}
+        RETURNING id, trip_id, member_id, item, is_completed
+      `;
+
+      return {
+        status: "success",
+        message: "Item checklist berhasil diperbarui.",
+        data: updated,
+      };
+    } catch (err: any) {
+      console.error("[Update Member Checklist Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memperbarui checklist pribadi.",
+      };
+    }
+  })
+
+  // DELETE /member/checklists/:checklistId - Delete personal checklist item
+  .delete("/member/checklists/:checklistId", async ({ params: { checklistId }, headers, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(checklistId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Item checklist tidak ditemukan.",
+      };
+    }
+
+    const items = await sql`
+      SELECT id, trip_id, member_id
+      FROM checklists
+      WHERE id = ${checklistId} AND trip_id = ${session.tripId}
+      LIMIT 1
+    `;
+
+    if (items.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Item checklist tidak ditemukan.",
+      };
+    }
+
+    const current = items[0];
+
+    // Cannot delete admin reference checklist
+    if (current.member_id === null) {
+      set.status = 403;
+      return {
+        status: "error",
+        message: "Checklist referensi admin tidak dapat dihapus oleh member.",
+      };
+    }
+
+    // Cannot delete other member's checklist
+    if (current.member_id !== session.memberId) {
+      set.status = 403;
+      return {
+        status: "error",
+        message: "Anda tidak memiliki akses untuk menghapus checklist ini.",
+      };
+    }
+
+    try {
+      await sql`
+        DELETE FROM checklists
+        WHERE id = ${checklistId} AND trip_id = ${session.tripId} AND member_id = ${session.memberId}
+      `;
+
+      return {
+        status: "success",
+        message: "Item checklist berhasil dihapus.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Member Checklist Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menghapus checklist pribadi.",
+      };
+    }
+  })
+
+  // GET /member/expenses - Member only sees their own personal expenses
+  .get("/member/expenses", async ({ headers, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+      };
+    }
+
+    try {
+      const expenses = await sql`
+        SELECT 
+          e.id, 
+          e.trip_id, 
+          e.budget_category_id, 
+          bc.name AS category_name,
+          e.description, 
+          e.amount::numeric::float8 AS amount, 
+          e.expense_date,
+          e.member_id
+        FROM expenses e
+        JOIN budget_categories bc ON bc.id = e.budget_category_id
+        WHERE e.trip_id = ${session.tripId} AND e.member_id = ${session.memberId}
+        ORDER BY e.expense_date DESC, e.id DESC
+      `;
+
+      const totalSpent = expenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+      return {
+        status: "success",
+        count: expenses.length,
+        summary: {
+          total_spent: totalSpent,
+          count: expenses.length,
+        },
+        data: expenses,
+      };
+    } catch (err: any) {
+      console.error("[Get Member Expenses Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memuat pengeluaran pribadi.",
+      };
+    }
+  })
+
+  // POST /member/expenses - Record a personal expense
+  .post("/member/expenses", async ({ headers, body, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+      };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const description = payload.description ? String(payload.description).trim() : "";
+    const categoryId = payload.budget_category_id ? String(payload.budget_category_id).trim() : "";
+    const amountRaw = payload.amount;
+    const dateRaw = payload.expense_date;
+
+    if (!description) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Deskripsi pengeluaran wajib diisi.",
+      };
+    }
+
+    if (description.length > 255) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Deskripsi maksimal 255 karakter.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!categoryId || !uuidRegex.test(categoryId)) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Kategori anggaran wajib dipilih.",
+      };
+    }
+
+    // Verify category belongs to this trip
+    const categoryCheck = await sql`
+      SELECT id, name
+      FROM budget_categories
+      WHERE id = ${categoryId} AND trip_id = ${session.tripId}
+      LIMIT 1
+    `;
+
+    if (categoryCheck.length === 0) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Kategori anggaran tidak valid atau tidak termasuk dalam perjalanan ini.",
+      };
+    }
+
+    if (amountRaw === undefined || amountRaw === null || String(amountRaw).trim() === "") {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nominal pengeluaran wajib diisi.",
+      };
+    }
+
+    const amount = Number(amountRaw);
+    if (isNaN(amount) || amount <= 0) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nominal pengeluaran harus berupa angka lebih dari 0.",
+      };
+    }
+
+    if (amount > 999999999999.99) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Nominal pengeluaran melebihi batas maksimal.",
+      };
+    }
+
+    if (!dateRaw) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Tanggal transaksi pengeluaran wajib diisi.",
+      };
+    }
+
+    const dateObj = new Date(dateRaw);
+    if (isNaN(dateObj.getTime())) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Format tanggal tidak valid.",
+      };
+    }
+
+    const expenseDate = String(dateRaw).includes("T")
+      ? dateObj.toISOString().split("T")[0]
+      : String(dateRaw).split("T")[0];
+
+    try {
+      const [newExpense] = await sql`
+        INSERT INTO expenses (trip_id, member_id, budget_category_id, description, amount, expense_date)
+        VALUES (${session.tripId}, ${session.memberId}, ${categoryId}, ${description}, ${amount}, ${expenseDate})
+        RETURNING id, trip_id, member_id, budget_category_id, description, amount::numeric::float8 AS amount, expense_date
+      `;
+
+      set.status = 201;
+      return {
+        status: "success",
+        message: "Pengeluaran pribadi berhasil dicatat.",
+        data: {
+          ...newExpense,
+          category_name: categoryCheck[0].name,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Create Member Expense Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat mencatat pengeluaran pribadi.",
+      };
+    }
+  })
+
+  // PATCH /member/expenses/:expenseId - Update own personal expense
+  .patch("/member/expenses/:expenseId", async ({ params: { expenseId }, headers, body, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(expenseId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Pengeluaran tidak ditemukan.",
+      };
+    }
+
+    const existingExp = await sql`
+      SELECT id, trip_id, member_id, budget_category_id, description, amount, expense_date
+      FROM expenses
+      WHERE id = ${expenseId} AND trip_id = ${session.tripId}
+      LIMIT 1
+    `;
+
+    if (existingExp.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Pengeluaran tidak ditemukan.",
+      };
+    }
+
+    const current = existingExp[0];
+    if (current.member_id !== session.memberId) {
+      set.status = 403;
+      return {
+        status: "error",
+        message: "Anda tidak memiliki akses untuk mengubah pengeluaran ini.",
+      };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    let descVal = current.description;
+    if (payload.description !== undefined) {
+      descVal = String(payload.description).trim();
+      if (!descVal) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Deskripsi pengeluaran tidak boleh kosong.",
+        };
+      }
+      if (descVal.length > 255) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Deskripsi maksimal 255 karakter.",
+        };
+      }
+    }
+
+    let catIdVal = current.budget_category_id;
+    if (payload.budget_category_id !== undefined) {
+      const checkCatId = String(payload.budget_category_id).trim();
+      if (!checkCatId || !uuidRegex.test(checkCatId)) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Kategori anggaran tidak valid.",
+        };
+      }
+
+      const catCheck = await sql`
+        SELECT id FROM budget_categories
+        WHERE id = ${checkCatId} AND trip_id = ${session.tripId}
+        LIMIT 1
+      `;
+
+      if (catCheck.length === 0) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Kategori anggaran tidak termasuk dalam perjalanan ini.",
+        };
+      }
+      catIdVal = checkCatId;
+    }
+
+    let amountVal = Number(current.amount);
+    if (payload.amount !== undefined) {
+      amountVal = Number(payload.amount);
+      if (isNaN(amountVal) || amountVal <= 0) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nominal pengeluaran harus berupa angka lebih dari 0.",
+        };
+      }
+      if (amountVal > 999999999999.99) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Nominal pengeluaran melebihi batas maksimal.",
+        };
+      }
+    }
+
+    let dateVal =
+      current.expense_date instanceof Date
+        ? current.expense_date.toISOString().split("T")[0]
+        : String(current.expense_date).split("T")[0];
+
+    if (payload.expense_date !== undefined) {
+      const dateObj = new Date(payload.expense_date);
+      if (isNaN(dateObj.getTime())) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Format tanggal tidak valid.",
+        };
+      }
+      dateVal = String(payload.expense_date).includes("T")
+        ? dateObj.toISOString().split("T")[0]
+        : String(payload.expense_date).split("T")[0];
+    }
+
+    try {
+      const [updated] = await sql`
+        UPDATE expenses
+        SET
+          description = ${descVal},
+          budget_category_id = ${catIdVal},
+          amount = ${amountVal},
+          expense_date = ${dateVal}
+        WHERE id = ${expenseId} AND trip_id = ${session.tripId} AND member_id = ${session.memberId}
+        RETURNING id, trip_id, member_id, budget_category_id, description, amount::numeric::float8 AS amount, expense_date
+      `;
+
+      const [catInfo] = await sql`SELECT name FROM budget_categories WHERE id = ${catIdVal}`;
+
+      return {
+        status: "success",
+        message: "Pengeluaran pribadi berhasil diperbarui.",
+        data: {
+          ...updated,
+          category_name: catInfo ? catInfo.name : "",
+        },
+      };
+    } catch (err: any) {
+      console.error("[Update Member Expense Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memperbarui pengeluaran.",
+      };
+    }
+  })
+
+  // DELETE /member/expenses/:expenseId - Delete personal expense
+  .delete("/member/expenses/:expenseId", async ({ params: { expenseId }, headers, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan login kembali.",
+      };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(expenseId)) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Pengeluaran tidak ditemukan.",
+      };
+    }
+
+    const existingExp = await sql`
+      SELECT id, member_id
+      FROM expenses
+      WHERE id = ${expenseId} AND trip_id = ${session.tripId}
+      LIMIT 1
+    `;
+
+    if (existingExp.length === 0) {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Pengeluaran tidak ditemukan.",
+      };
+    }
+
+    if (existingExp[0].member_id !== session.memberId) {
+      set.status = 403;
+      return {
+        status: "error",
+        message: "Anda tidak memiliki akses untuk menghapus pengeluaran ini.",
+      };
+    }
+
+    try {
+      await sql`
+        DELETE FROM expenses
+        WHERE id = ${expenseId} AND trip_id = ${session.tripId} AND member_id = ${session.memberId}
+      `;
+
+      return {
+        status: "success",
+        message: "Pengeluaran pribadi berhasil dihapus.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Member Expense Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat menghapus pengeluaran.",
+      };
+    }
+  })
+
+  // POST /member/logout - Invalidate member session and clear cookie
+  .post("/member/logout", ({ headers, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    destroyMemberSession(token);
+
+    const clearCookie = [
+      "holidayku_member_session=",
+      "Path=/",
+      "HttpOnly",
+      "SameSite=Lax",
+      "Max-Age=0",
+      "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+      ...(isProduction ? ["Secure"] : []),
+    ].join("; ");
+
+    set.headers["Set-Cookie"] = clearCookie;
+
+    return {
+      status: "success",
+      message: "Logout member berhasil.",
+    };
   })
 
   .listen(3001);

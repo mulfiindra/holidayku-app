@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Josefin_Sans } from "next/font/google";
+import { Manrope } from "next/font/google";
 import "./globals.css";
 
-const josefinSans = Josefin_Sans({
+const manrope = Manrope({
   subsets: ["latin"],
-  variable: "--font-josefin-sans",
+  variable: "--font-manrope",
   display: "swap",
 });
 
@@ -30,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="id" className={`${josefinSans.variable} scroll-smooth`}>
+    <html lang="id" className={`${manrope.variable} scroll-smooth`}>
       <body className="min-h-screen antialiased font-sans bg-white text-[#1F2937]">
         {children}
       </body>

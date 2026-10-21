@@ -1,3 +1,5 @@
+import type { TripMember } from "./members";
+
 export interface Trip {
   id: string;
   trip_code: string;
@@ -7,6 +9,7 @@ export interface Trip {
   start_date: string;
   end_date: string;
   description: string | null;
+  members?: TripMember[];
   created_at: string;
   updated_at: string;
 }
@@ -18,6 +21,7 @@ export interface TripInput {
   startDate: string;
   endDate: string;
   description?: string;
+  members?: string[];
 }
 
 export interface TripSummary {

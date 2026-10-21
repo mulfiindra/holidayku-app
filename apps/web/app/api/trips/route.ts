@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { tripName, destination, tripType, startDate, endDate, description } = body;
+    const { tripName, destination, tripType, startDate, endDate, description, members } = body;
 
     if (!tripName || !tripName.trim()) {
       return NextResponse.json(
@@ -91,6 +91,7 @@ export async function POST(req: NextRequest) {
       startDate,
       endDate,
       description: description ? description.trim() : undefined,
+      members: Array.isArray(members) ? members : undefined,
     });
 
     if (!result.success) {

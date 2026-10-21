@@ -25,8 +25,12 @@ import {
   Tag,
   AlertCircle,
   ChevronDown,
+  Plus,
+  ShieldCheck,
+  UserCheck,
 } from "lucide-react";
 import type { Trip } from "@/lib/trips";
+import type { TripMember } from "@/lib/members";
 import { useToast } from "@/context/ToastContext";
 
 export default function ManageTripsPage() {
@@ -45,6 +49,13 @@ export default function ManageTripsPage() {
   const [selectedTripForEdit, setSelectedTripForEdit] = useState<Trip | null>(null);
   const [selectedTripForDelete, setSelectedTripForDelete] = useState<Trip | null>(null);
 
+  // Members state inside detail modal
+  const [tripMembers, setTripMembers] = useState<TripMember[]>([]);
+  const [isLoadingMembers, setIsLoadingMembers] = useState(false);
+  const [newMemberName, setNewMemberName] = useState("");
+  const [isAddingMember, setIsAddingMember] = useState(false);
+  const [memberError, setMemberError] = useState<string | null>(null);
+
   // Edit form state
   const [editName, setEditName] = useState("");
   const [editDestination, setEditDestination] = useState("");
@@ -60,6 +71,118 @@ export default function ManageTripsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const fetchMembersForTrip = async (tripId: string) => {
+    setIsLoadingMembers(true);
+    setMemberError(null);
+    try {
+      const res = await fetch(`/api/trips/${tripId}/members`);
+      const data = await res.json();
+      if (res.ok && data.status === "success") {
+        setTripMembers(data.data || []);
+      } else {
+        setTripMembers([]);
+      }
+    } catch (err) {
+      console.error("[Fetch Members Error]", err);
+    } finally {
+      setIsLoadingMembers(false);
+    }
+  };
+
+  const handleOpenDetail = (trip: Trip) => {
+    setSelectedTripForDetail(trip);
+    fetchMembersForTrip(trip.id);
+  };
+
+  const handleAddMemberToTrip = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTripForDetail) return;
+    const trimmed = newMemberName.trim();
+    if (!trimmed) {
+      setMemberError("Nama anggota wajib diisi.");
+      return;
+    }
+    if (trimmed.length < 2 || trimmed.length > 100) {
+      setMemberError("Nama anggota harus antara 2 hingga 100 karakter.");
+      return;
+    }
+
+    setIsAddingMember(true);
+    setMemberError(null);
+    try {
+      const res = await fetch(`/api/trips/${selectedTripForDetail.id}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== "success") {
+        setMemberError(data.message || "Gagal menambahkan anggota.");
+      } else {
+        setNewMemberName("");
+        showToast({
+          type: "success",
+          title: "Anggota Ditambahkan",
+          message: `${trimmed} berhasil ditambahkan dengan kode: ${data.data?.member_code}`,
+        });
+        fetchMembersForTrip(selectedTripForDetail.id);
+      }
+    } catch (err) {
+      setMemberError("Terjadi gangguan koneksi saat menambahkan anggota.");
+    } finally {
+      setIsAddingMember(false);
+    }
+  };
+
+  const handleToggleMemberStatus = async (memberId: string, currentStatus: "active" | "inactive") => {
+    if (!selectedTripForDetail) return;
+    const newStatus = currentStatus === "active" ? "inactive" : "active";
+    try {
+      const res = await fetch(`/api/trips/${selectedTripForDetail.id}/members/${memberId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const data = await res.json();
+      if (res.ok && data.status === "success") {
+        showToast({
+          type: "info",
+          title: "Status Diperbarui",
+          message: `Status anggota berhasil diubah menjadi ${newStatus === "active" ? "Aktif" : "Nonaktif"}.`,
+        });
+        fetchMembersForTrip(selectedTripForDetail.id);
+      }
+    } catch (err) {
+      console.error("[Toggle Member Status Error]", err);
+    }
+  };
+
+  const handleDeleteMemberFromTrip = async (memberId: string, memberName: string) => {
+    if (!selectedTripForDetail) return;
+    try {
+      const res = await fetch(`/api/trips/${selectedTripForDetail.id}/members/${memberId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (res.ok && data.status === "success") {
+        showToast({
+          type: "success",
+          title: "Anggota Dihapus",
+          message: `${memberName} berhasil dihapus dari perjalanan.`,
+        });
+        fetchMembersForTrip(selectedTripForDetail.id);
+      } else {
+        showToast({
+          type: "error",
+          title: "Gagal Menghapus Anggota",
+          message: data.message || "Tidak dapat menghapus anggota.",
+        });
+      }
+    } catch (err) {
+      console.error("[Delete Member Error]", err);
+    }
+  };
 
   const fetchTrips = async () => {
     setIsLoading(true);
@@ -248,12 +371,15 @@ export default function ManageTripsPage() {
     }
   };
 
-  const handleCopyCode = (code: string) => {
+  const handleCopyCode = (code: string, label?: string) => {
     navigator.clipboard.writeText(code);
     setCopiedCode(code);
     showToast({
-      type: "info",
-      message: `Trip Code "${code}" telah disalin ke clipboard!`,
+      type: "success",
+      title: "Kode Berhasil Disalin",
+      message: label
+        ? `Kode akses ${label} (${code}) berhasil disalin!`
+        : `Trip Code "${code}" telah disalin ke clipboard!`,
       duration: 2500,
     });
     setTimeout(() => setCopiedCode(null), 2000);
@@ -540,8 +666,8 @@ export default function ManageTripsPage() {
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      onClick={() => setSelectedTripForDetail(trip)}
-                      className="py-1.5 px-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-[#4B5563] text-xs font-semibold transition-colors flex items-center justify-center gap-1 border border-gray-200"
+                      onClick={() => handleOpenDetail(trip)}
+                      className="py-1.5 px-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-[#4B5563] text-xs font-semibold transition-colors flex items-center justify-center gap-1 border border-gray-200 cursor-pointer"
                     >
                       <Eye size={13} />
                       <span>Detail</span>
@@ -549,7 +675,7 @@ export default function ManageTripsPage() {
                     <button
                       type="button"
                       onClick={() => handleOpenEdit(trip)}
-                      className="py-1.5 px-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-[#4B5563] text-xs font-semibold transition-colors flex items-center justify-center gap-1 border border-gray-200"
+                      className="py-1.5 px-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-[#4B5563] text-xs font-semibold transition-colors flex items-center justify-center gap-1 border border-gray-200 cursor-pointer"
                     >
                       <Edit2 size={13} />
                       <span>Edit</span>
@@ -557,7 +683,7 @@ export default function ManageTripsPage() {
                     <button
                       type="button"
                       onClick={() => setSelectedTripForDelete(trip)}
-                      className="py-1.5 px-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors flex items-center justify-center gap-1 border border-red-200"
+                      className="py-1.5 px-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors flex items-center justify-center gap-1 border border-red-200 cursor-pointer"
                     >
                       <Trash2 size={13} />
                       <span>Hapus</span>
@@ -573,7 +699,7 @@ export default function ManageTripsPage() {
       {/* ── Detail Modal ──────────────────────────────────────────────────────── */}
       {selectedTripForDetail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs animate-in fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
               <div className="flex items-center gap-2">
                 <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
@@ -583,13 +709,13 @@ export default function ManageTripsPage() {
               </div>
               <button
                 onClick={() => setSelectedTripForDetail(null)}
-                className="text-gray-400 hover:text-gray-600 p-1"
+                className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3.5 text-xs">
               <div>
                 <span className="text-[#9CA3AF] block mb-0.5">Nama Perjalanan</span>
                 <span className="text-sm font-bold text-[#1F2937]">
@@ -621,7 +747,8 @@ export default function ManageTripsPage() {
                     </span>
                     <button
                       onClick={() => handleCopyCode(selectedTripForDetail.trip_code)}
-                      className="text-[#EA580C] hover:text-[#C2410C]"
+                      className="text-[#EA580C] hover:text-[#C2410C] cursor-pointer"
+                      title="Salin Trip Code"
                     >
                       {copiedCode === selectedTripForDetail.trip_code ? (
                         <Check size={13} />
@@ -654,6 +781,154 @@ export default function ManageTripsPage() {
                   </p>
                 </div>
               )}
+
+              {/* ── Anggota Perjalanan & Kode Akses ──────────────────────── */}
+              <div className="pt-3 border-t border-gray-100 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <Users size={15} className="text-[#F97316]" />
+                    <span className="font-bold text-[#1F2937] text-xs">
+                      Anggota Perjalanan & Kode Akses ({tripMembers.length})
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-[#6B7280]">
+                    Bagikan kode akses unik ke masing-masing anggota
+                  </span>
+                </div>
+
+                {isLoadingMembers ? (
+                  <div className="py-4 flex items-center justify-center gap-2 text-xs text-[#9CA3AF]">
+                    <Loader2 size={14} className="animate-spin text-[#F97316]" />
+                    <span>Memuat daftar anggota...</span>
+                  </div>
+                ) : tripMembers.length === 0 ? (
+                  <div className="p-3 rounded-xl bg-gray-50 border border-gray-100 text-center text-gray-500 text-xs">
+                    Belum ada anggota yang terdaftar pada perjalanan ini.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {tripMembers.map((member) => (
+                      <div
+                        key={member.id}
+                        className="p-2.5 rounded-xl border border-gray-100 bg-gray-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-full bg-orange-100 text-[#EA580C] font-bold text-xs flex items-center justify-center shrink-0">
+                            {member.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-[#1F2937] text-xs truncate">
+                                {member.name}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                                  member.role === "admin"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-blue-100 text-blue-800"
+                                }`}
+                              >
+                                {member.role === "admin" ? "Admin" : "Member"}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium ${
+                                  member.status === "active"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-gray-200 text-gray-600"
+                                }`}
+                              >
+                                {member.status === "active" ? "Aktif" : "Nonaktif"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Member code and copy button */}
+                        <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                          {member.member_code ? (
+                            <div className="flex items-center gap-1 bg-white border border-gray-200 px-2 py-1 rounded-lg">
+                              <span className="font-mono text-[11px] font-bold text-[#EA580C]">
+                                {member.member_code}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyCode(member.member_code, member.name)}
+                                title={`Salin kode akses ${member.name}`}
+                                className="text-gray-400 hover:text-[#EA580C] p-0.5 cursor-pointer"
+                              >
+                                {copiedCode === member.member_code ? (
+                                  <Check size={12} className="text-emerald-600" />
+                                ) : (
+                                  <Copy size={12} />
+                                )}
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-gray-400 italic">Admin Pembuat</span>
+                          )}
+
+                          {member.role !== "admin" && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleMemberStatus(member.id, member.status)}
+                                className={`text-[10px] px-1.5 py-1 rounded-md border font-medium transition-colors cursor-pointer ${
+                                  member.status === "active"
+                                    ? "border-gray-200 text-gray-500 hover:bg-gray-100"
+                                    : "border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
+                                }`}
+                              >
+                                {member.status === "active" ? "Nonaktifkan" : "Aktifkan"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMemberFromTrip(member.id, member.name)}
+                                className="text-gray-400 hover:text-red-500 p-1 rounded-md transition-colors cursor-pointer"
+                                title="Hapus anggota"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Inline form to add another member to this trip */}
+                <form onSubmit={handleAddMemberToTrip} className="flex items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    disabled={isAddingMember}
+                    value={newMemberName}
+                    onChange={(e) => {
+                      setNewMemberName(e.target.value);
+                      if (memberError) setMemberError(null);
+                    }}
+                    placeholder="Tambah anggota baru (contoh: Siti)..."
+                    className="flex-1 px-3 py-1.5 text-xs bg-white border border-[#E5E7EB] rounded-lg text-[#1F2937] placeholder-[#9CA3AF] focus:border-[#F97316] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isAddingMember}
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-[#F97316] hover:bg-[#EA580C] rounded-lg transition-colors flex items-center gap-1 disabled:opacity-50 shrink-0 cursor-pointer"
+                  >
+                    {isAddingMember ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Plus size={13} />
+                    )}
+                    <span>Tambah</span>
+                  </button>
+                </form>
+                {memberError && (
+                  <p className="text-[11px] text-red-600 flex items-center gap-1">
+                    <AlertCircle size={11} />
+                    <span>{memberError}</span>
+                  </p>
+                )}
+              </div>
 
               <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-[#9CA3AF]">
                 <span>Dibuat pada:</span>

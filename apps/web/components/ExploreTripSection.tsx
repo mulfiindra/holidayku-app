@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Search, AlertCircle, Loader2, Ticket } from "lucide-react";
 import type { Locale } from "@/lib/i18n";
 import { translations } from "@/lib/i18n";
@@ -12,38 +13,70 @@ interface ExploreTripSectionProps {
 type ExploreState = "idle" | "loading" | "error-empty" | "error-invalid";
 
 export default function ExploreTripSection({ locale }: ExploreTripSectionProps) {
+  const router = useRouter();
   const t = translations[locale].explore;
   const [code, setCode] = useState("");
   const [state, setState] = useState<ExploreState>("idle");
+  const [customError, setCustomError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const trimmed = code.trim();
+    const trimmed = code.trim().toUpperCase();
     if (!trimmed) {
+      setCustomError(null);
       setState("error-empty");
       return;
     }
 
     setState("loading");
+    setCustomError(null);
 
-    // NOTE: Backend endpoint for trip-code lookup (GET /trips/code/:code) is not yet
-    // implemented. This UI is ready; connect it once the endpoint is available.
-    await new Promise((r) => setTimeout(r, 800));
-    setState("error-invalid");
+    try {
+      const res = await fetch("/api/member/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: trimmed }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || data.status !== "success") {
+        setState("error-invalid");
+        setCustomError(data.message || "Kode akses tidak valid atau tidak aktif. Periksa kembali kode dari pengelola trip Anda.");
+        return;
+      }
+
+      // Store member token locally as client backup
+      if (typeof window !== "undefined" && data.token) {
+        localStorage.setItem("holidayku_member_token", data.token);
+        localStorage.setItem("holidayku_member_code", trimmed);
+      }
+
+      // Redirect to dedicated member trip page
+      router.push(`/member-trip/${encodeURIComponent(trimmed)}`);
+    } catch (err) {
+      console.error("[ExploreTripSection Error]", err);
+      setState("error-invalid");
+      setCustomError("Terjadi gangguan koneksi. Silakan periksa jaringan dan coba lagi.");
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setCode(e.target.value.toUpperCase());
-    if (state !== "idle" && state !== "loading") setState("idle");
+    if (state !== "idle" && state !== "loading") {
+      setState("idle");
+      setCustomError(null);
+    }
   };
 
   const errorMessage =
-    state === "error-empty"
+    customError ||
+    (state === "error-empty"
       ? t.errorEmpty
       : state === "error-invalid"
       ? t.errorInvalid
-      : null;
+      : null);
 
   return (
     <section

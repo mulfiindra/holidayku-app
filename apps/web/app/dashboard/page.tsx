@@ -16,7 +16,7 @@ import {
 import { getCurrentUser, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { getTripSummaryWithApi, getUserTripsWithApi } from "@/lib/trips";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export default async function DashboardOverviewPage() {
   const user = await getCurrentUser();
