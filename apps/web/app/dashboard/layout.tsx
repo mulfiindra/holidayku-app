@@ -15,5 +15,9 @@ export default async function DashboardLayout({
     redirect("/login?session_cleared=1");
   }
 
+  if (user.role === "app_admin") {
+    redirect("/admin");
+  }
+
   return <DashboardShell user={user}>{children}</DashboardShell>;
 }

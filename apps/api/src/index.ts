@@ -27,6 +27,7 @@ interface SessionData {
   name: string;
   email: string;
   avatarUrl?: string | null;
+  role: "user" | "app_admin";
   createdAt: number;
   expiresAt: number;
 }
@@ -34,7 +35,7 @@ interface SessionData {
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const sessions = new Map<string, SessionData>();
 
-function createSession(user: { id: string; name: string; email: string; avatarUrl?: string | null }): { token: string; session: SessionData } {
+function createSession(user: { id: string; name: string; email: string; avatarUrl?: string | null; role?: string }): { token: string; session: SessionData } {
   const token = randomBytes(32).toString("hex");
   const now = Date.now();
   const session: SessionData = {
@@ -42,11 +43,56 @@ function createSession(user: { id: string; name: string; email: string; avatarUr
     name: user.name,
     email: user.email,
     avatarUrl: user.avatarUrl || null,
+    role: user.role === "app_admin" ? "app_admin" : "user",
     createdAt: now,
     expiresAt: now + SESSION_TTL_MS,
   };
   sessions.set(token, session);
   return { token, session };
+}
+
+// ── Role Authorization Guard for Application Admin ─────────────────────────
+function requireAppAdmin(headers: Record<string, string | undefined>, set: any): SessionData | null {
+  const token = extractToken(headers);
+  const session = getSession(token);
+  if (!session) {
+    set.status = 401;
+    return null;
+  }
+  if (session.role !== "app_admin") {
+    set.status = 403;
+    return null;
+  }
+  return session;
+}
+
+// ── Application Activity Logger ─────────────────────────────────────────────
+async function logActivity(params: {
+  actorId?: string | null;
+  actorEmail?: string | null;
+  action: string;
+  entityType?: string | null;
+  entityId?: string | null;
+  details?: any;
+  outcome?: "success" | "failure";
+}) {
+  try {
+    await sql`
+      INSERT INTO activity_logs (actor_id, actor_email, action, entity_type, entity_id, details, outcome, created_at)
+      VALUES (
+        ${params.actorId || null},
+        ${params.actorEmail || null},
+        ${params.action},
+        ${params.entityType || null},
+        ${params.entityId || null},
+        ${params.details ? JSON.stringify(params.details) : null},
+        ${params.outcome || 'success'},
+        NOW()
+      )
+    `;
+  } catch (err) {
+    console.error("[ActivityLog Error]", err);
+  }
 }
 
 function getSession(token: string | undefined): SessionData | null {
@@ -310,9 +356,9 @@ const app = new Elysia()
 
       try {
         const [newUser] = await sql`
-          INSERT INTO users (name, email, password, created_at, updated_at)
-          VALUES (${trimmedName}, ${normalizedEmail}, ${hashedPassword}, NOW(), NOW())
-          RETURNING id, name, email, created_at
+          INSERT INTO users (name, email, password, role, created_at, updated_at)
+          VALUES (${trimmedName}, ${normalizedEmail}, ${hashedPassword}, 'user', NOW(), NOW())
+          RETURNING id, name, email, role, created_at
         `;
 
         set.status = 201;
@@ -323,6 +369,7 @@ const app = new Elysia()
             id: newUser.id,
             name: newUser.name,
             email: newUser.email,
+            role: newUser.role || "user",
           },
         };
       } catch (dbErr: any) {
@@ -368,7 +415,7 @@ const app = new Elysia()
 
       // Query user by email
       const users = await sql`
-        SELECT id, name, email, password, avatar_url
+        SELECT id, name, email, password, avatar_url, role
         FROM users
         WHERE LOWER(email) = ${normalizedEmail}
         LIMIT 1
@@ -393,13 +440,27 @@ const app = new Elysia()
         };
       }
 
+      const userRole = user.role === "app_admin" ? "app_admin" : "user";
+
       // Create secure session
       const { token } = createSession({
         id: user.id,
         name: user.name,
         email: user.email,
         avatarUrl: user.avatar_url,
+        role: userRole,
       });
+
+      // Log activity when app_admin logs in
+      if (userRole === "app_admin") {
+        logActivity({
+          actorId: user.id,
+          actorEmail: user.email,
+          action: "admin_login",
+          entityType: "auth",
+          details: { message: "Administrator Aplikasi login ke dashboard" },
+        });
+      }
 
       // Set cookie header
       const cookieOptions = [
@@ -421,6 +482,7 @@ const app = new Elysia()
           name: user.name,
           email: user.email,
           avatarUrl: user.avatar_url || null,
+          role: userRole,
         },
         token,
       };
@@ -453,6 +515,7 @@ const app = new Elysia()
         name: session.name,
         email: session.email,
         avatarUrl: session.avatarUrl || null,
+        role: session.role || "user",
       },
     };
   })
@@ -5739,6 +5802,955 @@ const app = new Elysia()
       status: "success",
       message: "Logout member berhasil.",
     };
+  })
+
+  // ── APPLICATION ADMIN ENDPOINTS (Role: app_admin Only) ─────────────────────
+
+  // GET /admin/overview - Application KPI metrics & recent activity
+  .get("/admin/overview", async ({ headers, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      // 1. Total registered accounts
+      const [userCount] = await sql`SELECT COUNT(*)::int AS count FROM users`;
+
+      // 2. Total trips
+      const [tripCount] = await sql`SELECT COUNT(*)::int AS count FROM trips`;
+
+      // 3. Total trip members
+      const [memberCount] = await sql`SELECT COUNT(*)::int AS count FROM trip_members`;
+
+      // 4. Trip status counts based on actual dates
+      const [upcomingTrips] = await sql`SELECT COUNT(*)::int AS count FROM trips WHERE start_date > CURRENT_DATE`;
+      const [ongoingTrips] = await sql`SELECT COUNT(*)::int AS count FROM trips WHERE CURRENT_DATE >= start_date AND CURRENT_DATE <= end_date`;
+      const [completedTrips] = await sql`SELECT COUNT(*)::int AS count FROM trips WHERE end_date < CURRENT_DATE`;
+
+      // 5. Recent registered accounts (last 5)
+      const recentUsers = await sql`
+        SELECT id, name, email, role, created_at
+        FROM users
+        ORDER BY created_at DESC
+        LIMIT 5
+      `;
+
+      // 6. Recent trips (last 5)
+      const recentTrips = await sql`
+        SELECT
+          t.id,
+          t.trip_code,
+          t.trip_name,
+          t.destination,
+          t.trip_type,
+          t.start_date,
+          t.end_date,
+          t.created_at,
+          u.name AS owner_name,
+          u.email AS owner_email,
+          (SELECT COUNT(*)::int FROM trip_members tm WHERE tm.trip_id = t.id) AS member_count
+        FROM trips t
+        LEFT JOIN users u ON u.id = t.user_id
+        ORDER BY t.created_at DESC
+        LIMIT 5
+      `;
+
+      // 7. Recent activity logs (last 5)
+      const recentLogs = await sql`
+        SELECT id, actor_email, action, entity_type, entity_id, outcome, created_at
+        FROM activity_logs
+        ORDER BY created_at DESC
+        LIMIT 5
+      `;
+
+      return {
+        status: "success",
+        data: {
+          metrics: {
+            totalUsers: userCount?.count || 0,
+            totalTrips: tripCount?.count || 0,
+            totalMembers: memberCount?.count || 0,
+            upcomingTrips: upcomingTrips?.count || 0,
+            ongoingTrips: ongoingTrips?.count || 0,
+            completedTrips: completedTrips?.count || 0,
+          },
+          recentUsers,
+          recentTrips,
+          recentLogs,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Admin Overview Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat ringkasan data admin." };
+    }
+  })
+
+  // GET /admin/users - Manajemen Pengguna (paginated, search, filter)
+  .get("/admin/users", async ({ headers, query, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const page = Math.max(1, parseInt(String(query.page || "1"), 10) || 1);
+      const limit = Math.min(50, Math.max(1, parseInt(String(query.limit || "10"), 10) || 10));
+      const offset = (page - 1) * limit;
+      const search = (query.search || "").trim();
+      const roleFilter = (query.role || "").trim();
+
+      let searchCondition = sql``;
+      if (search) {
+        searchCondition = sql`AND (name ILIKE ${'%' + search + '%'} OR email ILIKE ${'%' + search + '%'})`;
+      }
+
+      let roleCondition = sql``;
+      if (roleFilter && (roleFilter === "user" || roleFilter === "app_admin")) {
+        roleCondition = sql`AND role = ${roleFilter}`;
+      }
+
+      const [totalRow] = await sql`
+        SELECT COUNT(*)::int AS count
+        FROM users
+        WHERE 1=1 ${searchCondition} ${roleCondition}
+      `;
+      const total = totalRow?.count || 0;
+
+      const users = await sql`
+        SELECT
+          u.id,
+          u.name,
+          u.email,
+          u.role,
+          u.avatar_url,
+          u.created_at,
+          (SELECT COUNT(*)::int FROM trips t WHERE t.user_id = u.id) AS trips_count
+        FROM users u
+        WHERE 1=1 ${searchCondition} ${roleCondition}
+        ORDER BY u.created_at DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `;
+
+      return {
+        status: "success",
+        data: users,
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Admin Users Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat data pengguna." };
+    }
+  })
+
+  // ── Data Master: Budget Categories ──────────────────────────────────────────
+
+  // GET /admin/master/budget-categories - List master budget categories with usage count
+  .get("/admin/master/budget-categories", async ({ headers, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const categories = await sql`
+        SELECT
+          mbc.id,
+          mbc.name,
+          mbc.description,
+          mbc.is_active,
+          mbc.sort_order,
+          mbc.created_at,
+          mbc.updated_at,
+          (SELECT COUNT(*)::int FROM budget_categories bc WHERE bc.name = mbc.name) AS usage_count
+        FROM master_budget_categories mbc
+        ORDER BY mbc.sort_order ASC, mbc.created_at ASC
+      `;
+
+      return {
+        status: "success",
+        data: categories,
+      };
+    } catch (err: any) {
+      console.error("[Admin Master Budget Categories Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat data master kategori budget." };
+    }
+  })
+
+  // POST /admin/master/budget-categories - Create master budget category
+  .post("/admin/master/budget-categories", async ({ headers, body, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const name = payload.name ? String(payload.name).trim() : "";
+    const description = payload.description ? String(payload.description).trim() : null;
+    const sortOrder = parseInt(String(payload.sort_order || "0"), 10) || 0;
+
+    if (!name || name.length < 2 || name.length > 100) {
+      set.status = 400;
+      return { status: "error", message: "Nama kategori budget harus antara 2 hingga 100 karakter." };
+    }
+
+    try {
+      const [existing] = await sql`
+        SELECT id FROM master_budget_categories WHERE LOWER(name) = ${name.toLowerCase()} LIMIT 1
+      `;
+      if (existing) {
+        set.status = 409;
+        return { status: "error", message: "Kategori budget dengan nama tersebut sudah ada." };
+      }
+
+      const [newCategory] = await sql`
+        INSERT INTO master_budget_categories (name, description, sort_order, is_active, created_at, updated_at)
+        VALUES (${name}, ${description}, ${sortOrder}, true, NOW(), NOW())
+        RETURNING id, name, description, sort_order, is_active, created_at
+      `;
+
+      await logActivity({
+        actorId: adminSession.userId,
+        actorEmail: adminSession.email,
+        action: "create_master_budget_category",
+        entityType: "master_budget_category",
+        entityId: newCategory.id,
+        details: { name: newCategory.name, description: newCategory.description },
+      });
+
+      set.status = 201;
+      return {
+        status: "success",
+        message: "Kategori budget master berhasil ditambahkan.",
+        data: newCategory,
+      };
+    } catch (err: any) {
+      console.error("[Create Master Budget Category Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal menambahkan kategori budget master." };
+    }
+  })
+
+  // PUT /admin/master/budget-categories/:id - Update master budget category
+  .put("/admin/master/budget-categories/:id", async ({ headers, params: { id }, body, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const name = payload.name !== undefined ? String(payload.name).trim() : undefined;
+    const description = payload.description !== undefined ? (payload.description ? String(payload.description).trim() : null) : undefined;
+    const isActive = payload.is_active !== undefined ? Boolean(payload.is_active) : undefined;
+    const sortOrder = payload.sort_order !== undefined ? parseInt(String(payload.sort_order), 10) : undefined;
+
+    try {
+      const [existing] = await sql`
+        SELECT id, name, description, is_active, sort_order
+        FROM master_budget_categories
+        WHERE id = ${id}
+        LIMIT 1
+      `;
+      if (!existing) {
+        set.status = 404;
+        return { status: "error", message: "Kategori budget master tidak ditemukan." };
+      }
+
+      if (name !== undefined) {
+        if (!name || name.length < 2 || name.length > 100) {
+          set.status = 400;
+          return { status: "error", message: "Nama kategori budget harus antara 2 hingga 100 karakter." };
+        }
+
+        // Check duplicate name on another category
+        const [duplicate] = await sql`
+          SELECT id FROM master_budget_categories
+          WHERE LOWER(name) = ${name.toLowerCase()} AND id != ${id}
+          LIMIT 1
+        `;
+        if (duplicate) {
+          set.status = 409;
+          return { status: "error", message: "Kategori budget dengan nama tersebut sudah digunakan." };
+        }
+      }
+
+      const updatedName = name !== undefined ? name : existing.name;
+      const updatedDesc = description !== undefined ? description : existing.description;
+      const updatedActive = isActive !== undefined ? isActive : existing.is_active;
+      const updatedSort = sortOrder !== undefined ? sortOrder : existing.sort_order;
+
+      const [updated] = await sql`
+        UPDATE master_budget_categories
+        SET name = ${updatedName},
+            description = ${updatedDesc},
+            is_active = ${updatedActive},
+            sort_order = ${updatedSort},
+            updated_at = NOW()
+        WHERE id = ${id}
+        RETURNING id, name, description, is_active, sort_order, updated_at
+      `;
+
+      await logActivity({
+        actorId: adminSession.userId,
+        actorEmail: adminSession.email,
+        action: "update_master_budget_category",
+        entityType: "master_budget_category",
+        entityId: id,
+        details: { old: existing, new: updated },
+      });
+
+      return {
+        status: "success",
+        message: "Kategori budget master berhasil diperbarui.",
+        data: updated,
+      };
+    } catch (err: any) {
+      console.error("[Update Master Budget Category Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memperbarui kategori budget master." };
+    }
+  })
+
+  // DELETE /admin/master/budget-categories/:id - Safe deactivation / delete of master budget category
+  .delete("/admin/master/budget-categories/:id", async ({ headers, params: { id }, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const [category] = await sql`
+        SELECT id, name FROM master_budget_categories WHERE id = ${id} LIMIT 1
+      `;
+      if (!category) {
+        set.status = 404;
+        return { status: "error", message: "Kategori budget master tidak ditemukan." };
+      }
+
+      // Check if any existing trips use a category with this name
+      const [usage] = await sql`
+        SELECT COUNT(*)::int AS count FROM budget_categories WHERE name = ${category.name}
+      `;
+      const usageCount = usage?.count || 0;
+
+      if (usageCount > 0) {
+        // Safe deactivation: do NOT delete, just mark inactive
+        await sql`
+          UPDATE master_budget_categories
+          SET is_active = false, updated_at = NOW()
+          WHERE id = ${id}
+        `;
+
+        await logActivity({
+          actorId: adminSession.userId,
+          actorEmail: adminSession.email,
+          action: "deactivate_master_budget_category",
+          entityType: "master_budget_category",
+          entityId: id,
+          details: { name: category.name, reason: `Used by ${usageCount} trip budget categories` },
+        });
+
+        return {
+          status: "success",
+          action: "deactivated",
+          message: `Kategori sedang digunakan oleh ${usageCount} perjalanan. Status dinonaktifkan agar tidak muncul pada template perjalanan baru tanpa menghapus data perjalanan yang sudah ada.`,
+        };
+      }
+
+      // Safe to delete if not used in any trips
+      await sql`DELETE FROM master_budget_categories WHERE id = ${id}`;
+
+      await logActivity({
+        actorId: adminSession.userId,
+        actorEmail: adminSession.email,
+        action: "delete_master_budget_category",
+        entityType: "master_budget_category",
+        entityId: id,
+        details: { name: category.name },
+      });
+
+      return {
+        status: "success",
+        action: "deleted",
+        message: "Kategori budget master berhasil dihapus.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Master Budget Category Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memproses penghapusan kategori budget master." };
+    }
+  })
+
+  // ── Data Master: Transportation Types ───────────────────────────────────────
+
+  // GET /admin/master/transportation-types - List master transportation types with usage count
+  .get("/admin/master/transportation-types", async ({ headers, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const types = await sql`
+        SELECT
+          mtt.id,
+          mtt.name,
+          mtt.icon,
+          mtt.is_active,
+          mtt.sort_order,
+          mtt.created_at,
+          mtt.updated_at,
+          (SELECT COUNT(*)::int FROM transportations t WHERE t.type = mtt.name) AS usage_count
+        FROM master_transportation_types mtt
+        ORDER BY mtt.sort_order ASC, mtt.created_at ASC
+      `;
+
+      return {
+        status: "success",
+        data: types,
+      };
+    } catch (err: any) {
+      console.error("[Admin Master Transportation Types Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat data master jenis transportasi." };
+    }
+  })
+
+  // POST /admin/master/transportation-types - Create master transportation type
+  .post("/admin/master/transportation-types", async ({ headers, body, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const name = payload.name ? String(payload.name).trim() : "";
+    const icon = payload.icon ? String(payload.icon).trim() : "Plane";
+    const sortOrder = parseInt(String(payload.sort_order || "0"), 10) || 0;
+
+    if (!name || name.length < 2 || name.length > 50) {
+      set.status = 400;
+      return { status: "error", message: "Nama jenis transportasi harus antara 2 hingga 50 karakter." };
+    }
+
+    try {
+      const [existing] = await sql`
+        SELECT id FROM master_transportation_types WHERE LOWER(name) = ${name.toLowerCase()} LIMIT 1
+      `;
+      if (existing) {
+        set.status = 409;
+        return { status: "error", message: "Jenis transportasi dengan nama tersebut sudah ada." };
+      }
+
+      const [newType] = await sql`
+        INSERT INTO master_transportation_types (name, icon, sort_order, is_active, created_at, updated_at)
+        VALUES (${name}, ${icon}, ${sortOrder}, true, NOW(), NOW())
+        RETURNING id, name, icon, sort_order, is_active, created_at
+      `;
+
+      await logActivity({
+        actorId: adminSession.userId,
+        actorEmail: adminSession.email,
+        action: "create_master_transportation_type",
+        entityType: "master_transportation_type",
+        entityId: newType.id,
+        details: { name: newType.name, icon: newType.icon },
+      });
+
+      set.status = 201;
+      return {
+        status: "success",
+        message: "Jenis transportasi master berhasil ditambahkan.",
+        data: newType,
+      };
+    } catch (err: any) {
+      console.error("[Create Master Transportation Type Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal menambahkan jenis transportasi master." };
+    }
+  })
+
+  // PUT /admin/master/transportation-types/:id - Update master transportation type
+  .put("/admin/master/transportation-types/:id", async ({ headers, params: { id }, body, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const name = payload.name !== undefined ? String(payload.name).trim() : undefined;
+    const icon = payload.icon !== undefined ? String(payload.icon).trim() : undefined;
+    const isActive = payload.is_active !== undefined ? Boolean(payload.is_active) : undefined;
+    const sortOrder = payload.sort_order !== undefined ? parseInt(String(payload.sort_order), 10) : undefined;
+
+    try {
+      const [existing] = await sql`
+        SELECT id, name, icon, is_active, sort_order
+        FROM master_transportation_types
+        WHERE id = ${id}
+        LIMIT 1
+      `;
+      if (!existing) {
+        set.status = 404;
+        return { status: "error", message: "Jenis transportasi master tidak ditemukan." };
+      }
+
+      if (name !== undefined) {
+        if (!name || name.length < 2 || name.length > 50) {
+          set.status = 400;
+          return { status: "error", message: "Nama jenis transportasi harus antara 2 hingga 50 karakter." };
+        }
+
+        const [duplicate] = await sql`
+          SELECT id FROM master_transportation_types
+          WHERE LOWER(name) = ${name.toLowerCase()} AND id != ${id}
+          LIMIT 1
+        `;
+        if (duplicate) {
+          set.status = 409;
+          return { status: "error", message: "Jenis transportasi dengan nama tersebut sudah digunakan." };
+        }
+      }
+
+      const updatedName = name !== undefined ? name : existing.name;
+      const updatedIcon = icon !== undefined ? icon : existing.icon;
+      const updatedActive = isActive !== undefined ? isActive : existing.is_active;
+      const updatedSort = sortOrder !== undefined ? sortOrder : existing.sort_order;
+
+      const [updated] = await sql`
+        UPDATE master_transportation_types
+        SET name = ${updatedName},
+            icon = ${updatedIcon},
+            is_active = ${updatedActive},
+            sort_order = ${updatedSort},
+            updated_at = NOW()
+        WHERE id = ${id}
+        RETURNING id, name, icon, is_active, sort_order, updated_at
+      `;
+
+      await logActivity({
+        actorId: adminSession.userId,
+        actorEmail: adminSession.email,
+        action: "update_master_transportation_type",
+        entityType: "master_transportation_type",
+        entityId: id,
+        details: { old: existing, new: updated },
+      });
+
+      return {
+        status: "success",
+        message: "Jenis transportasi master berhasil diperbarui.",
+        data: updated,
+      };
+    } catch (err: any) {
+      console.error("[Update Master Transportation Type Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memperbarui jenis transportasi master." };
+    }
+  })
+
+  // DELETE /admin/master/transportation-types/:id - Safe deactivation / delete of transportation type
+  .delete("/admin/master/transportation-types/:id", async ({ headers, params: { id }, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const [transportType] = await sql`
+        SELECT id, name FROM master_transportation_types WHERE id = ${id} LIMIT 1
+      `;
+      if (!transportType) {
+        set.status = 404;
+        return { status: "error", message: "Jenis transportasi master tidak ditemukan." };
+      }
+
+      const [usage] = await sql`
+        SELECT COUNT(*)::int AS count FROM transportations WHERE type = ${transportType.name}
+      `;
+      const usageCount = usage?.count || 0;
+
+      if (usageCount > 0) {
+        await sql`
+          UPDATE master_transportation_types
+          SET is_active = false, updated_at = NOW()
+          WHERE id = ${id}
+        `;
+
+        await logActivity({
+          actorId: adminSession.userId,
+          actorEmail: adminSession.email,
+          action: "deactivate_master_transportation_type",
+          entityType: "master_transportation_type",
+          entityId: id,
+          details: { name: transportType.name, reason: `Used by ${usageCount} trip transportations` },
+        });
+
+        return {
+          status: "success",
+          action: "deactivated",
+          message: `Jenis transportasi sedang digunakan oleh ${usageCount} catatan perjalanan. Status dinonaktifkan tanpa menghapus riwayat perjalanan yang ada.`,
+        };
+      }
+
+      await sql`DELETE FROM master_transportation_types WHERE id = ${id}`;
+
+      await logActivity({
+        actorId: adminSession.userId,
+        actorEmail: adminSession.email,
+        action: "delete_master_transportation_type",
+        entityType: "master_transportation_type",
+        entityId: id,
+        details: { name: transportType.name },
+      });
+
+      return {
+        status: "success",
+        action: "deleted",
+        message: "Jenis transportasi master berhasil dihapus.",
+      };
+    } catch (err: any) {
+      console.error("[Delete Master Transportation Type Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memproses penghapusan jenis transportasi master." };
+    }
+  })
+
+  // ── Data Master: App Settings ───────────────────────────────────────────────
+
+  // GET /admin/settings - Get application settings
+  .get("/admin/settings", async ({ headers, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const settings = await sql`
+        SELECT key, value, description, updated_at
+        FROM app_settings
+        ORDER BY key ASC
+      `;
+
+      return {
+        status: "success",
+        data: settings,
+      };
+    } catch (err: any) {
+      console.error("[Admin Settings Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat pengaturan aplikasi." };
+    }
+  })
+
+  // PUT /admin/settings - Update application settings
+  .put("/admin/settings", async ({ headers, body, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    const payload = (body as Record<string, any>) || {};
+    const settings = payload.settings;
+
+    if (!settings || typeof settings !== "object") {
+      set.status = 400;
+      return { status: "error", message: "Payload settings tidak valid." };
+    }
+
+    // Only allow editing safe, predefined application settings
+    const ALLOWED_KEYS = ["app_name", "max_members_per_trip", "max_personal_checklists"];
+
+    try {
+      for (const [key, val] of Object.entries(settings)) {
+        if (ALLOWED_KEYS.includes(key)) {
+          await sql`
+            UPDATE app_settings
+            SET value = ${String(val)}, updated_at = NOW()
+            WHERE key = ${key}
+          `;
+        }
+      }
+
+      await logActivity({
+        actorId: adminSession.userId,
+        actorEmail: adminSession.email,
+        action: "update_app_settings",
+        entityType: "app_settings",
+        details: { updatedKeys: Object.keys(settings).filter((k) => ALLOWED_KEYS.includes(k)) },
+      });
+
+      const updatedSettings = await sql`
+        SELECT key, value, description, updated_at
+        FROM app_settings
+        ORDER BY key ASC
+      `;
+
+      return {
+        status: "success",
+        message: "Pengaturan aplikasi berhasil disimpan.",
+        data: updatedSettings,
+      };
+    } catch (err: any) {
+      console.error("[Update Settings Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal menyimpan pengaturan aplikasi." };
+    }
+  })
+
+  // ── Monitoring Trip (STRICTLY READ-ONLY) ───────────────────────────────────
+
+  // GET /admin/trips - List all trips across all users for monitoring
+  .get("/admin/trips", async ({ headers, query, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const page = Math.max(1, parseInt(String(query.page || "1"), 10) || 1);
+      const limit = Math.min(50, Math.max(1, parseInt(String(query.limit || "10"), 10) || 10));
+      const offset = (page - 1) * limit;
+      const search = (query.search || "").trim();
+      const tripType = (query.trip_type || "").trim();
+      const statusFilter = (query.status || "").trim();
+
+      let searchCondition = sql``;
+      if (search) {
+        searchCondition = sql`AND (t.trip_name ILIKE ${'%' + search + '%'} OR t.destination ILIKE ${'%' + search + '%'} OR t.trip_code ILIKE ${'%' + search + '%'} OR u.name ILIKE ${'%' + search + '%'})`;
+      }
+
+      let typeCondition = sql``;
+      if (tripType && (tripType === "solo" || tripType === "group")) {
+        typeCondition = sql`AND t.trip_type = ${tripType}`;
+      }
+
+      let statusCondition = sql``;
+      if (statusFilter === "upcoming") {
+        statusCondition = sql`AND t.start_date > CURRENT_DATE`;
+      } else if (statusFilter === "ongoing") {
+        statusCondition = sql`AND CURRENT_DATE >= t.start_date AND CURRENT_DATE <= t.end_date`;
+      } else if (statusFilter === "completed" || statusFilter === "past") {
+        statusCondition = sql`AND t.end_date < CURRENT_DATE`;
+      }
+
+      const [totalRow] = await sql`
+        SELECT COUNT(*)::int AS count
+        FROM trips t
+        LEFT JOIN users u ON u.id = t.user_id
+        WHERE 1=1 ${searchCondition} ${typeCondition} ${statusCondition}
+      `;
+      const total = totalRow?.count || 0;
+
+      const trips = await sql`
+        SELECT
+          t.id,
+          t.trip_code,
+          t.trip_name,
+          t.destination,
+          t.trip_type,
+          t.start_date,
+          t.end_date,
+          t.created_at,
+          t.updated_at,
+          u.id AS owner_id,
+          u.name AS owner_name,
+          u.email AS owner_email,
+          (SELECT COUNT(*)::int FROM trip_members tm WHERE tm.trip_id = t.id) AS member_count,
+          CASE
+            WHEN t.end_date < CURRENT_DATE THEN 'completed'
+            WHEN CURRENT_DATE >= t.start_date AND CURRENT_DATE <= t.end_date THEN 'ongoing'
+            ELSE 'upcoming'
+          END AS status
+        FROM trips t
+        LEFT JOIN users u ON u.id = t.user_id
+        WHERE 1=1 ${searchCondition} ${typeCondition} ${statusCondition}
+        ORDER BY t.created_at DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `;
+
+      return {
+        status: "success",
+        data: trips,
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Admin Trips Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat daftar perjalanan." };
+    }
+  })
+
+  // GET /admin/trips/:id - Read-only trip details for monitoring
+  .get("/admin/trips/:id", async ({ headers, params: { id }, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!uuidRegex.test(id)) {
+      set.status = 404;
+      return { status: "error", message: "Perjalanan tidak ditemukan." };
+    }
+
+    try {
+      const [trip] = await sql`
+        SELECT
+          t.id,
+          t.trip_code,
+          t.trip_name,
+          t.destination,
+          t.trip_type,
+          t.start_date,
+          t.end_date,
+          t.description,
+          t.created_at,
+          t.updated_at,
+          u.id AS owner_id,
+          u.name AS owner_name,
+          u.email AS owner_email,
+          CASE
+            WHEN t.end_date < CURRENT_DATE THEN 'completed'
+            WHEN CURRENT_DATE >= t.start_date AND CURRENT_DATE <= t.end_date THEN 'ongoing'
+            ELSE 'upcoming'
+          END AS status
+        FROM trips t
+        LEFT JOIN users u ON u.id = t.user_id
+        WHERE t.id = ${id}
+        LIMIT 1
+      `;
+
+      if (!trip) {
+        set.status = 404;
+        return { status: "error", message: "Perjalanan tidak ditemukan." };
+      }
+
+      // Read-only related data
+      const members = await sql`
+        SELECT id, name, member_code, role, status, joined_at, created_at
+        FROM trip_members
+        WHERE trip_id = ${id}
+        ORDER BY role DESC, joined_at ASC
+      `;
+
+      const itineraries = await sql`
+        SELECT id, date, time, activity, location, description
+        FROM itineraries
+        WHERE trip_id = ${id}
+        ORDER BY date ASC, time ASC NULLS LAST, id ASC
+      `;
+
+      const transportations = await sql`
+        SELECT id, type, provider, departure, destination, departure_time, arrival_time, description
+        FROM transportations
+        WHERE trip_id = ${id}
+        ORDER BY departure_time ASC NULLS LAST, id ASC
+      `;
+
+      const budgetCategories = await sql`
+        SELECT
+          bc.id,
+          bc.name,
+          bc.allocated_amount,
+          bc.notes,
+          (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE budget_category_id = bc.id) AS spent_amount
+        FROM budget_categories bc
+        WHERE bc.trip_id = ${id}
+        ORDER BY bc.name ASC
+      `;
+
+      const [checklistCount] = await sql`
+        SELECT COUNT(*)::int AS count FROM checklists WHERE trip_id = ${id}
+      `;
+
+      return {
+        status: "success",
+        data: {
+          ...trip,
+          members,
+          itineraries,
+          transportations,
+          budgetCategories,
+          totalChecklists: checklistCount?.count || 0,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Admin Trip Detail Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat detail perjalanan." };
+    }
+  })
+
+  // ── Log Aktivitas (Audit Log) ──────────────────────────────────────────────
+
+  // GET /admin/activity-logs - List audit logs (paginated, filters)
+  .get("/admin/activity-logs", async ({ headers, query, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const page = Math.max(1, parseInt(String(query.page || "1"), 10) || 1);
+      const limit = Math.min(50, Math.max(1, parseInt(String(query.limit || "20"), 10) || 20));
+      const offset = (page - 1) * limit;
+      const action = (query.action || "").trim();
+      const entityType = (query.entity_type || "").trim();
+
+      let actionCondition = sql``;
+      if (action) {
+        actionCondition = sql`AND action ILIKE ${'%' + action + '%'}`;
+      }
+
+      let entityCondition = sql``;
+      if (entityType) {
+        entityCondition = sql`AND entity_type = ${entityType}`;
+      }
+
+      const [totalRow] = await sql`
+        SELECT COUNT(*)::int AS count
+        FROM activity_logs
+        WHERE 1=1 ${actionCondition} ${entityCondition}
+      `;
+      const total = totalRow?.count || 0;
+
+      const logs = await sql`
+        SELECT id, actor_id, actor_email, action, entity_type, entity_id, details, outcome, created_at
+        FROM activity_logs
+        WHERE 1=1 ${actionCondition} ${entityCondition}
+        ORDER BY created_at DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `;
+
+      return {
+        status: "success",
+        data: logs,
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Admin Activity Logs Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat log aktivitas." };
+    }
   })
 
   .listen(3001);

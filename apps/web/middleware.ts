@@ -8,15 +8,15 @@ export function middleware(request: NextRequest) {
   const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME);
   const isAuthenticated = Boolean(sessionCookie?.value && sessionCookie.value.trim().length > 0);
 
-  // 1. Protect all /dashboard routes
-  if (pathname.startsWith("/dashboard")) {
+  // 1. Protect all /dashboard and /admin routes
+  if (pathname.startsWith("/dashboard") || pathname.startsWith("/admin")) {
     if (!isAuthenticated) {
       const response = NextResponse.redirect(new URL("/login", request.url));
       response.cookies.delete(SESSION_COOKIE_NAME);
       return response;
     }
 
-    // Authenticated user accessing dashboard: enforce no-cache headers to prevent browser bfcache leakage
+    // Authenticated user accessing dashboard or admin: enforce no-cache headers to prevent browser bfcache leakage
     const response = NextResponse.next();
     response.headers.set(
       "Cache-Control",
@@ -27,7 +27,7 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  // 2. Handle /login & /register routes (redirect to /dashboard if already logged in)
+  // 2. Handle /login & /register routes (redirect if already logged in)
   if (pathname === "/login" || pathname === "/register") {
     // If arriving because session was cleared or expired, delete cookie and allow login page
     if (
@@ -55,6 +55,7 @@ export function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     "/dashboard/:path*",
+    "/admin/:path*",
     "/login",
     "/register",
   ],
