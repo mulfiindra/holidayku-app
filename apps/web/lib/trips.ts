@@ -9,6 +9,7 @@ export interface Trip {
   start_date: string;
   end_date: string;
   description: string | null;
+  budget_notes?: string | null;
   members?: TripMember[];
   created_at: string;
   updated_at: string;
@@ -21,6 +22,7 @@ export interface TripInput {
   startDate: string;
   endDate: string;
   description?: string;
+  budget_notes?: string;
   members?: string[];
 }
 

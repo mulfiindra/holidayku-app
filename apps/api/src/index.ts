@@ -1157,7 +1157,7 @@ const app = new Elysia()
 
     const trips = await sql`
       SELECT id, trip_code, trip_name, destination, trip_type,
-             start_date, end_date, description, created_at, updated_at, user_id
+             start_date, end_date, description, budget_notes, created_at, updated_at, user_id
       FROM trips
       WHERE id = ${id}
       LIMIT 1
@@ -1213,7 +1213,7 @@ const app = new Elysia()
       }
 
       const existingTrips = await sql`
-        SELECT id, trip_name, destination, trip_type, start_date, end_date, description, user_id
+        SELECT id, trip_name, destination, trip_type, start_date, end_date, description, budget_notes, user_id
         FROM trips
         WHERE id = ${id}
         LIMIT 1
@@ -1253,6 +1253,10 @@ const app = new Elysia()
       const description = payload.description !== undefined
         ? (payload.description ? String(payload.description).trim() : null)
         : current.description;
+
+      const budgetNotes = payload.budgetNotes !== undefined || payload.budget_notes !== undefined
+        ? (payload.budgetNotes ?? payload.budget_notes ? String(payload.budgetNotes ?? payload.budget_notes).trim() : null)
+        : current.budget_notes;
 
       if (!tripName) {
         set.status = 400;
@@ -1297,6 +1301,11 @@ const app = new Elysia()
         return { status: "error", message: "Deskripsi maksimal 1000 karakter." };
       }
 
+      if (budgetNotes && budgetNotes.length > 500) {
+        set.status = 400;
+        return { status: "error", message: "Catatan patungan anggaran maksimal 500 karakter." };
+      }
+
       try {
         const [updatedTrip] = await sql`
           UPDATE trips
@@ -1307,10 +1316,11 @@ const app = new Elysia()
             start_date = ${sIso},
             end_date = ${eIso},
             description = ${description},
+            budget_notes = ${budgetNotes},
             updated_at = NOW()
           WHERE id = ${id} AND user_id = ${session.userId}
           RETURNING id, trip_code, trip_name, destination, trip_type,
-                    start_date, end_date, description, created_at, updated_at
+                    start_date, end_date, description, budget_notes, created_at, updated_at
         `;
 
         return {
@@ -2864,25 +2874,93 @@ const app = new Elysia()
     }
 
     try {
+      // 1. Get active members of this trip
+      const activeMembers = await sql`
+        SELECT id, name, member_code, role, status
+        FROM trip_members
+        WHERE trip_id = ${tripId} AND status = 'active'
+        ORDER BY name ASC, id ASC
+      `;
+      const memberCount = activeMembers.length;
+      const totalReferenceMultiplier = memberCount > 0 ? memberCount : 1;
+
+      // 2. Get all categories for this trip
       const categories = await sql`
         SELECT 
-          bc.id, 
-          bc.trip_id, 
-          bc.name, 
-          bc.allocated_amount::numeric::float8 AS allocated_amount,
-          COALESCE(SUM(e.amount), 0)::numeric::float8 AS spent_amount,
-          COUNT(e.id)::int AS expense_count
-        FROM budget_categories bc
-        LEFT JOIN expenses e ON e.budget_category_id = bc.id
-        WHERE bc.trip_id = ${tripId}
-        GROUP BY bc.id, bc.trip_id, bc.name, bc.allocated_amount
-        ORDER BY bc.name ASC
+          id, 
+          trip_id, 
+          name, 
+          notes,
+          allocated_amount::numeric::float8 AS allocated_amount
+        FROM budget_categories
+        WHERE trip_id = ${tripId}
+        ORDER BY id ASC
       `;
+
+      // 3. Get all expenses for this trip
+      const allExpenses = await sql`
+        SELECT id, budget_category_id, amount::numeric::float8 AS amount, member_id
+        FROM expenses
+        WHERE trip_id = ${tripId}
+      `;
+
+      const enrichedCategories = categories.map((bc) => {
+        const catAlloc = Number(bc.allocated_amount);
+        const totalRefAmount = catAlloc * totalReferenceMultiplier;
+        const catExpenses = allExpenses.filter((e) => e.budget_category_id === bc.id);
+        const totalSpent = catExpenses.reduce((s, e) => s + Number(e.amount), 0);
+        const unassignedSpent = catExpenses
+          .filter((e) => !e.member_id)
+          .reduce((s, e) => s + Number(e.amount), 0);
+
+        const membersSpending = activeMembers.map((m) => {
+          const mExpenses = catExpenses.filter((e) => e.member_id === m.id);
+          const mSpent = mExpenses.reduce((s, e) => s + Number(e.amount), 0);
+          const mRemaining = catAlloc - mSpent;
+          const mUsedPercent = catAlloc > 0 ? Number(((mSpent / catAlloc) * 100).toFixed(1)) : 0;
+          return {
+            member_id: m.id,
+            member_name: m.name || "Member",
+            member_code: m.member_code,
+            spent_amount: mSpent,
+            remaining_amount: mRemaining,
+            used_percentage: mUsedPercent,
+            is_over_budget: mSpent > catAlloc,
+            expense_count: mExpenses.length,
+          };
+        });
+
+        const overBudgetMembersCount = membersSpending.filter((m) => m.is_over_budget).length;
+        const remainingReferenceAmount = totalRefAmount - totalSpent;
+        const usedPercentage =
+          totalRefAmount > 0 ? Number(((totalSpent / totalRefAmount) * 100).toFixed(1)) : 0;
+        const isOverBudget = totalSpent > totalRefAmount;
+
+        return {
+          id: bc.id,
+          trip_id: bc.trip_id,
+          name: bc.name,
+          notes: bc.notes || null,
+          allocated_amount: catAlloc,
+          member_count: memberCount,
+          total_reference_amount: totalRefAmount,
+          total_spent: totalSpent,
+          spent_amount: totalSpent, // backward compatible alias
+          remaining_amount: remainingReferenceAmount,
+          remaining_reference_amount: remainingReferenceAmount,
+          used_percentage: usedPercentage,
+          is_over_budget: isOverBudget,
+          expense_count: catExpenses.length,
+          unassigned_spent: unassignedSpent,
+          members_spending: membersSpending,
+          over_budget_members_count: overBudgetMembersCount,
+        };
+      });
 
       return {
         status: "success",
-        count: categories.length,
-        data: categories,
+        count: enrichedCategories.length,
+        data: enrichedCategories,
       };
     } catch (err: any) {
       console.error("[Get Budget Categories Error]", err);
@@ -2933,8 +3011,10 @@ const app = new Elysia()
     }
 
     const payload = (body as Record<string, any>) || {};
-    const name = payload.name ? String(payload.name).trim() : "";
+    const rawName = payload.name !== undefined ? payload.name : payload.category_name;
+    const name = rawName ? String(rawName).trim() : "";
     const allocatedRaw = payload.allocated_amount;
+    const notes = payload.notes !== undefined ? (payload.notes ? String(payload.notes).trim() : null) : null;
 
     if (!name) {
       set.status = 400;
@@ -2949,6 +3029,14 @@ const app = new Elysia()
       return {
         status: "error",
         message: "Nama kategori maksimal 100 karakter.",
+      };
+    }
+
+    if (notes && notes.length > 500) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Catatan kategori maksimal 500 karakter.",
       };
     }
 
@@ -2994,9 +3082,9 @@ const app = new Elysia()
 
     try {
       const [newCategory] = await sql`
-        INSERT INTO budget_categories (trip_id, name, allocated_amount)
-        VALUES (${tripId}, ${name}, ${allocatedAmount})
-        RETURNING id, trip_id, name, allocated_amount::numeric::float8 AS allocated_amount
+        INSERT INTO budget_categories (trip_id, name, allocated_amount, notes)
+        VALUES (${tripId}, ${name}, ${allocatedAmount}, ${notes})
+        RETURNING id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
       `;
 
       set.status = 201;
@@ -3005,6 +3093,8 @@ const app = new Elysia()
         message: "Kategori anggaran berhasil ditambahkan.",
         data: {
           ...newCategory,
+          category_name: newCategory.name,
+          notes: newCategory.notes || null,
           spent_amount: 0,
           expense_count: 0,
         },
@@ -3057,18 +3147,25 @@ const app = new Elysia()
       };
     }
 
+    // 1. Get active members of this trip
+    const activeMembers = await sql`
+      SELECT id, name, member_code, role, status
+      FROM trip_members
+      WHERE trip_id = ${tripId} AND status = 'active'
+      ORDER BY name ASC, id ASC
+    `;
+    const memberCount = activeMembers.length;
+    const totalReferenceMultiplier = memberCount > 0 ? memberCount : 1;
+
     const categories = await sql`
       SELECT 
         bc.id, 
         bc.trip_id, 
         bc.name, 
-        bc.allocated_amount::numeric::float8 AS allocated_amount,
-        COALESCE(SUM(e.amount), 0)::numeric::float8 AS spent_amount,
-        COUNT(e.id)::int AS expense_count
+        bc.notes,
+        bc.allocated_amount::numeric::float8 AS allocated_amount
       FROM budget_categories bc
-      LEFT JOIN expenses e ON e.budget_category_id = bc.id
       WHERE bc.id = ${categoryId} AND bc.trip_id = ${tripId}
-      GROUP BY bc.id, bc.trip_id, bc.name, bc.allocated_amount
       LIMIT 1
     `;
 
@@ -3080,9 +3177,65 @@ const app = new Elysia()
       };
     }
 
+    const bc = categories[0];
+    const catAlloc = Number(bc.allocated_amount);
+    const totalRefAmount = catAlloc * totalReferenceMultiplier;
+
+    const catExpenses = await sql`
+      SELECT id, budget_category_id, amount::numeric::float8 AS amount, member_id
+      FROM expenses
+      WHERE budget_category_id = ${categoryId} AND trip_id = ${tripId}
+    `;
+
+    const totalSpent = catExpenses.reduce((s, e) => s + Number(e.amount), 0);
+    const unassignedSpent = catExpenses
+      .filter((e) => !e.member_id)
+      .reduce((s, e) => s + Number(e.amount), 0);
+
+    const membersSpending = activeMembers.map((m) => {
+      const mExpenses = catExpenses.filter((e) => e.member_id === m.id);
+      const mSpent = mExpenses.reduce((s, e) => s + Number(e.amount), 0);
+      const mRemaining = catAlloc - mSpent;
+      const mUsedPercent = catAlloc > 0 ? Number(((mSpent / catAlloc) * 100).toFixed(1)) : 0;
+      return {
+        member_id: m.id,
+        member_name: m.name || "Member",
+        member_code: m.member_code,
+        spent_amount: mSpent,
+        remaining_amount: mRemaining,
+        used_percentage: mUsedPercent,
+        is_over_budget: mSpent > catAlloc,
+        expense_count: mExpenses.length,
+      };
+    });
+
+    const overBudgetMembersCount = membersSpending.filter((m) => m.is_over_budget).length;
+    const remainingReferenceAmount = totalRefAmount - totalSpent;
+    const usedPercentage =
+      totalRefAmount > 0 ? Number(((totalSpent / totalRefAmount) * 100).toFixed(1)) : 0;
+    const isOverBudget = totalSpent > totalRefAmount;
+
     return {
       status: "success",
-      data: categories[0],
+      data: {
+        id: bc.id,
+        trip_id: bc.trip_id,
+        name: bc.name,
+        notes: bc.notes || null,
+        allocated_amount: catAlloc,
+        member_count: memberCount,
+        total_reference_amount: totalRefAmount,
+        total_spent: totalSpent,
+        spent_amount: totalSpent,
+        remaining_amount: remainingReferenceAmount,
+        remaining_reference_amount: remainingReferenceAmount,
+        used_percentage: usedPercentage,
+        is_over_budget: isOverBudget,
+        expense_count: catExpenses.length,
+        unassigned_spent: unassignedSpent,
+        members_spending: membersSpending,
+        over_budget_members_count: overBudgetMembersCount,
+      },
     };
   })
 
@@ -3127,7 +3280,7 @@ const app = new Elysia()
       }
 
       const existingCat = await sql`
-        SELECT id, name, allocated_amount
+        SELECT id, name, notes, allocated_amount
         FROM budget_categories
         WHERE id = ${categoryId} AND trip_id = ${tripId}
         LIMIT 1
@@ -3145,8 +3298,9 @@ const app = new Elysia()
       const payload = (body as Record<string, any>) || {};
 
       let nameVal = current.name;
-      if (payload.name !== undefined) {
-        nameVal = String(payload.name).trim();
+      const rawName = payload.name !== undefined ? payload.name : payload.category_name;
+      if (rawName !== undefined) {
+        nameVal = String(rawName).trim();
         if (!nameVal) {
           set.status = 400;
           return {
@@ -3177,6 +3331,18 @@ const app = new Elysia()
         }
       }
 
+      let notesVal = current.notes;
+      if (payload.notes !== undefined) {
+        notesVal = payload.notes ? String(payload.notes).trim() : null;
+        if (notesVal && notesVal.length > 500) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Catatan kategori maksimal 500 karakter.",
+          };
+        }
+      }
+
       let allocatedVal = Number(current.allocated_amount);
       if (payload.allocated_amount !== undefined) {
         allocatedVal = Number(payload.allocated_amount);
@@ -3201,15 +3367,20 @@ const app = new Elysia()
           UPDATE budget_categories
           SET
             name = ${nameVal},
-            allocated_amount = ${allocatedVal}
+            allocated_amount = ${allocatedVal},
+            notes = ${notesVal}
           WHERE id = ${categoryId} AND trip_id = ${tripId}
-          RETURNING id, trip_id, name, allocated_amount::numeric::float8 AS allocated_amount
+          RETURNING id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
         `;
 
         return {
           status: "success",
           message: "Kategori anggaran berhasil diperbarui.",
-          data: updated,
+          data: {
+            ...updated,
+            category_name: updated.name,
+            notes: updated.notes || null,
+          },
         };
       } catch (err: any) {
         console.error("[Update Budget Category Error]", err);
@@ -3446,7 +3617,8 @@ const app = new Elysia()
     }
 
     const payload = (body as Record<string, any>) || {};
-    const description = payload.description ? String(payload.description).trim() : "";
+    const rawDesc = payload.description !== undefined ? payload.description : payload.notes;
+    const description = rawDesc ? String(rawDesc).trim() : "";
     const categoryId = payload.budget_category_id ? String(payload.budget_category_id).trim() : "";
     const amountRaw = payload.amount;
     const dateRaw = payload.expense_date;
@@ -3537,11 +3709,40 @@ const app = new Elysia()
       ? dateObj.toISOString().split("T")[0]
       : String(dateRaw).split("T")[0];
 
+    // Optional member assignment (or unassigned/admin expense if null/omitted)
+    let memberId: string | null = null;
+    let memberName: string | null = null;
+    if (payload.member_id !== undefined && payload.member_id !== null && String(payload.member_id).trim() !== "") {
+      const rawMemId = String(payload.member_id).trim();
+      if (!uuidRegex.test(rawMemId)) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Format ID member tidak valid.",
+        };
+      }
+      const memberCheck = await sql`
+        SELECT id, name
+        FROM trip_members
+        WHERE id = ${rawMemId} AND trip_id = ${tripId}
+        LIMIT 1
+      `;
+      if (memberCheck.length === 0) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Anggota perjalanan tidak valid untuk perjalanan ini.",
+        };
+      }
+      memberId = rawMemId;
+      memberName = memberCheck[0].name;
+    }
+
     try {
       const [newExpense] = await sql`
-        INSERT INTO expenses (trip_id, budget_category_id, description, amount, expense_date)
-        VALUES (${tripId}, ${categoryId}, ${description}, ${amount}, ${expenseDate})
-        RETURNING id, trip_id, budget_category_id, description, amount::numeric::float8 AS amount, expense_date
+        INSERT INTO expenses (trip_id, budget_category_id, member_id, description, amount, expense_date)
+        VALUES (${tripId}, ${categoryId}, ${memberId}, ${description}, ${amount}, ${expenseDate})
+        RETURNING id, trip_id, budget_category_id, member_id, description, amount::numeric::float8 AS amount, expense_date
       `;
 
       set.status = 201;
@@ -3550,6 +3751,7 @@ const app = new Elysia()
         message: "Pengeluaran berhasil dicatat.",
         data: {
           ...newExpense,
+          member_name: memberName,
           category_name: categoryCheck[0].name,
         },
       };
@@ -3609,9 +3811,12 @@ const app = new Elysia()
         bc.name AS category_name,
         e.description, 
         e.amount::numeric::float8 AS amount, 
-        e.expense_date
+        e.expense_date,
+        e.member_id,
+        tm.name AS member_name
       FROM expenses e
       JOIN budget_categories bc ON bc.id = e.budget_category_id
+      LEFT JOIN trip_members tm ON tm.id = e.member_id
       WHERE e.id = ${expenseId} AND e.trip_id = ${tripId}
       LIMIT 1
     `;
@@ -3671,7 +3876,7 @@ const app = new Elysia()
       }
 
       const existingExp = await sql`
-        SELECT id, trip_id, budget_category_id, description, amount, expense_date
+        SELECT id, trip_id, budget_category_id, description, amount, expense_date, member_id
         FROM expenses
         WHERE id = ${expenseId} AND trip_id = ${tripId}
         LIMIT 1
@@ -3689,8 +3894,9 @@ const app = new Elysia()
       const payload = (body as Record<string, any>) || {};
 
       let descVal = current.description;
-      if (payload.description !== undefined) {
-        descVal = String(payload.description).trim();
+      const rawDesc = payload.description !== undefined ? payload.description : payload.notes;
+      if (rawDesc !== undefined) {
+        descVal = String(rawDesc).trim();
         if (!descVal) {
           set.status = 400;
           return {
@@ -3772,6 +3978,41 @@ const app = new Elysia()
           : String(payload.expense_date).split("T")[0];
       }
 
+      let memberIdVal: string | null = current.member_id;
+      let memberNameVal: string | null = null;
+      if (payload.member_id !== undefined) {
+        if (payload.member_id === null || String(payload.member_id).trim() === "") {
+          memberIdVal = null;
+        } else {
+          const rawMemId = String(payload.member_id).trim();
+          if (!uuidRegex.test(rawMemId)) {
+            set.status = 400;
+            return {
+              status: "error",
+              message: "Format ID member tidak valid.",
+            };
+          }
+          const memberCheck = await sql`
+            SELECT id, name
+            FROM trip_members
+            WHERE id = ${rawMemId} AND trip_id = ${tripId}
+            LIMIT 1
+          `;
+          if (memberCheck.length === 0) {
+            set.status = 400;
+            return {
+              status: "error",
+              message: "Anggota perjalanan tidak valid untuk perjalanan ini.",
+            };
+          }
+          memberIdVal = rawMemId;
+          memberNameVal = memberCheck[0].name;
+        }
+      } else if (memberIdVal) {
+        const [mRow] = await sql`SELECT name FROM trip_members WHERE id = ${memberIdVal} LIMIT 1`;
+        memberNameVal = mRow ? mRow.name : null;
+      }
+
       try {
         const [updated] = await sql`
           UPDATE expenses
@@ -3779,9 +4020,10 @@ const app = new Elysia()
             description = ${descVal},
             budget_category_id = ${catIdVal},
             amount = ${amountVal},
-            expense_date = ${dateVal}
+            expense_date = ${dateVal},
+            member_id = ${memberIdVal}
           WHERE id = ${expenseId} AND trip_id = ${tripId}
-          RETURNING id, trip_id, budget_category_id, description, amount::numeric::float8 AS amount, expense_date
+          RETURNING id, trip_id, budget_category_id, member_id, description, amount::numeric::float8 AS amount, expense_date
         `;
 
         const [catInfo] = await sql`SELECT name FROM budget_categories WHERE id = ${catIdVal}`;
@@ -3791,6 +4033,7 @@ const app = new Elysia()
           message: "Pengeluaran berhasil diperbarui.",
           data: {
             ...updated,
+            member_name: memberNameVal,
             category_name: catInfo ? catInfo.name : "",
           },
         };
@@ -3904,7 +4147,7 @@ const app = new Elysia()
 
     // Verify trip ownership
     const trips = await sql`
-      SELECT id, user_id
+      SELECT id, user_id, budget_notes
       FROM trips
       WHERE id = ${tripId}
       LIMIT 1
@@ -3919,72 +4162,147 @@ const app = new Elysia()
     }
 
     try {
-      // 1. Total budget allocated
-      const [budgetAgg] = await sql`
-        SELECT 
-          COALESCE(SUM(allocated_amount), 0)::numeric::float8 AS total_budget,
-          COUNT(*)::int AS total_categories
+      // 1. Get active members of this trip
+      const activeMembers = await sql`
+        SELECT id, name, member_code, role, status
+        FROM trip_members
+        WHERE trip_id = ${tripId} AND status = 'active'
+        ORDER BY name ASC, id ASC
+      `;
+      const memberCount = activeMembers.length;
+      const totalReferenceMultiplier = memberCount > 0 ? memberCount : 1;
+
+      // 2. Get categories for this trip
+      const categories = await sql`
+        SELECT id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
         FROM budget_categories
         WHERE trip_id = ${tripId}
+        ORDER BY id ASC
       `;
 
-      // 2. Total expenses spent
-      const [expenseAgg] = await sql`
-        SELECT 
-          COALESCE(SUM(amount), 0)::numeric::float8 AS total_spent,
-          COUNT(*)::int AS total_expenses
+      // 3. Get all expenses for this trip
+      const allExpenses = await sql`
+        SELECT id, budget_category_id, amount::numeric::float8 AS amount, member_id
         FROM expenses
         WHERE trip_id = ${tripId}
       `;
 
-      // 3. Category breakdown
-      const categoriesBreakdown = await sql`
-        SELECT 
-          bc.id, 
-          bc.name, 
-          bc.allocated_amount::numeric::float8 AS allocated_amount,
-          COALESCE(SUM(e.amount), 0)::numeric::float8 AS spent_amount,
-          COUNT(e.id)::int AS expense_count
-        FROM budget_categories bc
-        LEFT JOIN expenses e ON e.budget_category_id = bc.id
-        WHERE bc.trip_id = ${tripId}
-        GROUP BY bc.id, bc.name, bc.allocated_amount
-        ORDER BY bc.name ASC
-      `;
+      const referenceBudgetPerMember = categories.reduce(
+        (sum, c) => sum + Number(c.allocated_amount),
+        0
+      );
+      const totalReferenceBudget = referenceBudgetPerMember * totalReferenceMultiplier;
+      const totalSpent = allExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      const unassignedSpent = allExpenses
+        .filter((e) => !e.member_id)
+        .reduce((sum, e) => sum + Number(e.amount), 0);
 
-      const totalBudget = Number(budgetAgg.total_budget);
-      const totalSpent = Number(expenseAgg.total_spent);
-      const remainingBudget = totalBudget - totalSpent;
-      const usedPercentage = totalBudget > 0 ? Number(((totalSpent / totalBudget) * 100).toFixed(1)) : 0;
-      const isOverBudget = totalSpent > totalBudget;
-
-      const categoriesWithStats = categoriesBreakdown.map((c) => {
-        const catAlloc = Number(c.allocated_amount);
-        const catSpent = Number(c.spent_amount);
-        const catRemaining = catAlloc - catSpent;
-        const catPercent = catAlloc > 0 ? Number(((catSpent / catAlloc) * 100).toFixed(1)) : 0;
+      // Per-member summary
+      const membersSummary = activeMembers.map((m) => {
+        const mExpenses = allExpenses.filter((e) => e.member_id === m.id);
+        const mSpent = mExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+        const mRemaining = referenceBudgetPerMember - mSpent;
+        const mUsedPercent =
+          referenceBudgetPerMember > 0
+            ? Number(((mSpent / referenceBudgetPerMember) * 100).toFixed(1))
+            : 0;
         return {
-          id: c.id,
-          name: c.name,
-          allocated_amount: catAlloc,
-          spent_amount: catSpent,
-          remaining_amount: catRemaining,
-          used_percentage: catPercent,
-          is_over_budget: catSpent > catAlloc,
-          expense_count: c.expense_count,
+          member_id: m.id,
+          member_name: m.name || "Member",
+          member_code: m.member_code,
+          total_allocated: referenceBudgetPerMember,
+          total_spent: mSpent,
+          remaining_budget: mRemaining,
+          used_percentage: mUsedPercent,
+          is_over_budget: mSpent > referenceBudgetPerMember,
+          expense_count: mExpenses.length,
         };
       });
+
+      // Categories breakdown with member spending
+      const categoriesWithStats = categories.map((bc) => {
+        const catAlloc = Number(bc.allocated_amount);
+        const totalRefAmount = catAlloc * totalReferenceMultiplier;
+        const catExpenses = allExpenses.filter((e) => e.budget_category_id === bc.id);
+        const catTotalSpent = catExpenses.reduce((s, e) => s + Number(e.amount), 0);
+        const catUnassignedSpent = catExpenses
+          .filter((e) => !e.member_id)
+          .reduce((s, e) => s + Number(e.amount), 0);
+
+        const membersSpending = activeMembers.map((m) => {
+          const mExpenses = catExpenses.filter((e) => e.member_id === m.id);
+          const mSpent = mExpenses.reduce((s, e) => s + Number(e.amount), 0);
+          const mRemaining = catAlloc - mSpent;
+          const mUsedPercent = catAlloc > 0 ? Number(((mSpent / catAlloc) * 100).toFixed(1)) : 0;
+          return {
+            member_id: m.id,
+            member_name: m.name || "Member",
+            member_code: m.member_code,
+            spent_amount: mSpent,
+            remaining_amount: mRemaining,
+            used_percentage: mUsedPercent,
+            is_over_budget: mSpent > catAlloc,
+            expense_count: mExpenses.length,
+          };
+        });
+
+        const overBudgetMembersCount = membersSpending.filter((m) => m.is_over_budget).length;
+        const remainingReferenceAmount = totalRefAmount - catTotalSpent;
+        const usedPercentage =
+          totalRefAmount > 0 ? Number(((catTotalSpent / totalRefAmount) * 100).toFixed(1)) : 0;
+
+        return {
+          id: bc.id,
+          trip_id: bc.trip_id,
+          name: bc.name,
+          notes: bc.notes || null,
+          allocated_amount: catAlloc,
+          member_count: memberCount,
+          total_reference_amount: totalRefAmount,
+          total_spent: catTotalSpent,
+          spent_amount: catTotalSpent,
+          remaining_amount: remainingReferenceAmount,
+          remaining_reference_amount: remainingReferenceAmount,
+          used_percentage: usedPercentage,
+          is_over_budget: catTotalSpent > totalRefAmount,
+          expense_count: catExpenses.length,
+          unassigned_spent: catUnassignedSpent,
+          members_spending: membersSpending,
+          over_budget_members_count: overBudgetMembersCount,
+        };
+      });
+
+      const remainingBudget = totalReferenceBudget - totalSpent;
+      const usedPercentage =
+        totalReferenceBudget > 0 ? Number(((totalSpent / totalReferenceBudget) * 100).toFixed(1)) : 0;
+      const isOverBudget = totalSpent > totalReferenceBudget;
+      const overBudgetMembersCount = membersSummary.filter((m) => m.is_over_budget).length;
+
+      const summaryPayload = {
+        total_categories: categories.length,
+        total_expenses: allExpenses.length,
+        active_member_count: memberCount,
+        member_count: memberCount,
+        reference_budget_per_member: referenceBudgetPerMember,
+        total_reference_budget: totalReferenceBudget,
+        total_spent: totalSpent,
+        unassigned_spent: unassignedSpent,
+        total_budget: totalReferenceBudget,
+        remaining_budget: remainingBudget,
+        remaining_reference: remainingBudget,
+        used_percentage: usedPercentage,
+        is_over_budget: isOverBudget,
+        is_over_reference: isOverBudget,
+        over_budget_members_count: overBudgetMembersCount,
+        budget_notes: trips[0].budget_notes || null,
+      };
 
       return {
         status: "success",
         data: {
-          total_budget: totalBudget,
-          total_spent: totalSpent,
-          remaining_budget: remainingBudget,
-          used_percentage: usedPercentage,
-          is_over_budget: isOverBudget,
-          total_categories: budgetAgg.total_categories,
-          total_expenses: expenseAgg.total_expenses,
+          ...summaryPayload,
+          summary: summaryPayload,
+          members_summary: membersSummary,
           categories: categoriesWithStats,
         },
       };
@@ -4493,7 +4811,7 @@ const app = new Elysia()
     }
 
     const [trip] = await sql`
-      SELECT id, trip_code, trip_name, destination, trip_type, start_date, end_date, description
+      SELECT id, trip_code, trip_name, destination, trip_type, start_date, end_date, description, budget_notes
       FROM trips
       WHERE id = ${session.tripId}
       LIMIT 1
@@ -4522,14 +4840,59 @@ const app = new Elysia()
     `;
 
     const budgetCategories = await sql`
-      SELECT id, trip_id, name, allocated_amount::numeric::float8 AS allocated_amount
+      SELECT id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
       FROM budget_categories
       WHERE trip_id = ${session.tripId}
-      ORDER BY name ASC
+      ORDER BY id ASC
     `;
 
-    return {
-      status: "success",
+    // Only fetch expenses belonging strictly to this authenticated member
+    const memberExpenses = await sql`
+      SELECT id, budget_category_id, amount::numeric::float8 AS amount
+      FROM expenses
+      WHERE trip_id = ${session.tripId} AND member_id = ${session.memberId}
+    `;
+
+    const enrichedCategories = budgetCategories.map((bc) => {
+      const catAlloc = Number(bc.allocated_amount);
+      const catExpenses = memberExpenses.filter((e) => e.budget_category_id === bc.id);
+      const spent = catExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      const remaining = catAlloc - spent;
+      const usedPercentage = catAlloc > 0 ? Number(((spent / catAlloc) * 100).toFixed(1)) : 0;
+      return {
+        id: bc.id,
+        trip_id: bc.trip_id,
+        name: bc.name,
+        notes: bc.notes || null,
+        allocated_amount: catAlloc,
+        spent_amount: spent,
+        remaining_amount: remaining,
+        used_percentage: usedPercentage,
+        is_over_budget: spent > catAlloc,
+        expense_count: catExpenses.length,
+      };
+    });
+
+    const totalPersonalAllocated = budgetCategories.reduce((sum, c) => sum + Number(c.allocated_amount), 0);
+    const totalPersonalSpent = memberExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+    const personalRemaining = totalPersonalAllocated - totalPersonalSpent;
+    const personalUsedPercentage =
+      totalPersonalAllocated > 0
+        ? Number(((totalPersonalSpent / totalPersonalAllocated) * 100).toFixed(1))
+        : 0;
+
+    const personalBudgetSummary = {
+      total_allocated: totalPersonalAllocated,
+      total_spent: totalPersonalSpent,
+      remaining_budget: personalRemaining,
+      used_percentage: personalUsedPercentage,
+      is_over_budget: totalPersonalSpent > totalPersonalAllocated,
+      expense_count: memberExpenses.length,
+      category_count: budgetCategories.length,
+      budget_notes: trip.budget_notes || null,
+    };
+
+    const tripDetails = {
       member: {
         id: session.memberId,
         name: session.name,
@@ -4539,8 +4902,104 @@ const app = new Elysia()
       trip,
       itineraries,
       transportations,
-      budget_categories: budgetCategories,
+      budget_categories: enrichedCategories,
+      personal_budget_summary: personalBudgetSummary,
     };
+
+    return {
+      status: "success",
+      ...tripDetails,
+      data: tripDetails,
+    };
+  })
+
+  // GET /member/budget-summary - Member personal budget summary and category breakdown
+  .get("/member/budget-summary", async ({ headers, set }) => {
+    const token = extractMemberToken(headers as Record<string, string | undefined>);
+    const session = getMemberSession(token);
+
+    if (!session) {
+      set.status = 401;
+      return {
+        status: "error",
+        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+      };
+    }
+
+    try {
+      const [tripRow] = await sql`
+        SELECT budget_notes FROM trips WHERE id = ${session.tripId} LIMIT 1
+      `;
+
+      const budgetCategories = await sql`
+        SELECT id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
+        FROM budget_categories
+        WHERE trip_id = ${session.tripId}
+        ORDER BY id ASC
+      `;
+
+      const memberExpenses = await sql`
+        SELECT id, budget_category_id, amount::numeric::float8 AS amount
+        FROM expenses
+        WHERE trip_id = ${session.tripId} AND member_id = ${session.memberId}
+      `;
+
+      const enrichedCategories = budgetCategories.map((bc) => {
+        const catAlloc = Number(bc.allocated_amount);
+        const catExpenses = memberExpenses.filter((e) => e.budget_category_id === bc.id);
+        const spent = catExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+        const remaining = catAlloc - spent;
+        const usedPercentage = catAlloc > 0 ? Number(((spent / catAlloc) * 100).toFixed(1)) : 0;
+        return {
+          id: bc.id,
+          trip_id: bc.trip_id,
+          name: bc.name,
+          notes: bc.notes || null,
+          allocated_amount: catAlloc,
+          spent_amount: spent,
+          remaining_amount: remaining,
+          used_percentage: usedPercentage,
+          is_over_budget: spent > catAlloc,
+          expense_count: catExpenses.length,
+        };
+      });
+
+      const totalPersonalAllocated = budgetCategories.reduce((sum, c) => sum + Number(c.allocated_amount), 0);
+      const totalPersonalSpent = memberExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      const personalRemaining = totalPersonalAllocated - totalPersonalSpent;
+      const personalUsedPercentage =
+        totalPersonalAllocated > 0
+          ? Number(((totalPersonalSpent / totalPersonalAllocated) * 100).toFixed(1))
+          : 0;
+
+      const personalSummaryObj = {
+        total_allocated: totalPersonalAllocated,
+        total_spent: totalPersonalSpent,
+        remaining_budget: personalRemaining,
+        remaining_amount: personalRemaining,
+        used_percentage: personalUsedPercentage,
+        is_over_budget: totalPersonalSpent > totalPersonalAllocated,
+        expense_count: memberExpenses.length,
+        category_count: budgetCategories.length,
+        budget_notes: tripRow?.budget_notes || null,
+      };
+
+      return {
+        status: "success",
+        data: {
+          ...personalSummaryObj,
+          personal_summary: personalSummaryObj,
+          categories: enrichedCategories,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Get Member Budget Summary Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memuat ringkasan anggaran member.",
+      };
+    }
   })
 
   // GET /member/checklists - Get admin reference checklists and member's own personal checklists
@@ -4911,7 +5370,8 @@ const app = new Elysia()
     }
 
     const payload = (body as Record<string, any>) || {};
-    const description = payload.description ? String(payload.description).trim() : "";
+    const rawDesc = payload.description !== undefined ? payload.description : payload.notes;
+    const description = rawDesc ? String(rawDesc).trim() : "";
     const categoryId = payload.budget_category_id ? String(payload.budget_category_id).trim() : "";
     const amountRaw = payload.amount;
     const dateRaw = payload.expense_date;
@@ -5077,8 +5537,9 @@ const app = new Elysia()
 
     const payload = (body as Record<string, any>) || {};
     let descVal = current.description;
-    if (payload.description !== undefined) {
-      descVal = String(payload.description).trim();
+    const rawDesc = payload.description !== undefined ? payload.description : payload.notes;
+    if (rawDesc !== undefined) {
+      descVal = String(rawDesc).trim();
       if (!descVal) {
         set.status = 400;
         return {

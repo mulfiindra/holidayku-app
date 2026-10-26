@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Plane,
   Train,
+  Motorbike,
   Car,
   Bus,
   Ship,
@@ -37,6 +38,7 @@ const TRANSPORT_TYPES = [
   { key: "flight", label: "Penerbangan", icon: Plane, bg: "bg-blue-50 text-blue-600 border-blue-200" },
   { key: "train", label: "Kereta Api", icon: Train, bg: "bg-emerald-50 text-emerald-600 border-emerald-200" },
   { key: "car", label: "Sewa Mobil", icon: Car, bg: "bg-purple-50 text-purple-600 border-purple-200" },
+  { key: "motorbike", label: "Sewa Motor", icon: Motorbike, bg: "bg-gray-50 text-gray-600 border-gray-200" },
   { key: "bus", label: "Bus / Shuttle", icon: Bus, bg: "bg-amber-50 text-amber-600 border-amber-200" },
   { key: "ferry", label: "Kapal / Ferry", icon: Ship, bg: "bg-cyan-50 text-cyan-600 border-cyan-200" },
   { key: "other", label: "Lainnya", icon: Navigation, bg: "bg-gray-50 text-gray-600 border-gray-200" },
@@ -521,11 +523,10 @@ export default function TransportationPage() {
             {selectedTrip && (
               <div className="flex flex-wrap items-center gap-2 pt-2 sm:pt-5">
                 <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-                    selectedTrip.trip_type === "solo"
-                      ? "bg-amber-50 text-amber-800 border-amber-200"
-                      : "bg-purple-50 text-purple-800 border-purple-200"
-                  }`}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${selectedTrip.trip_type === "solo"
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-purple-50 text-purple-800 border-purple-200"
+                    }`}
                 >
                   {selectedTrip.trip_type === "solo" ? <User size={12} /> : <Users size={12} />}
                   <span>{selectedTrip.trip_type === "solo" ? "Solo Trip" : "Group Trip"}</span>
@@ -567,18 +568,16 @@ export default function TransportationPage() {
                   key={typeObj.key}
                   type="button"
                   onClick={() => setSelectedTypeFilter(typeObj.key)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border flex items-center gap-2 ${
-                    isActive
-                      ? "bg-[#FFF7ED] text-[#EA580C] border-[#FFEDD5] shadow-2xs"
-                      : "bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-gray-50"
-                  }`}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border flex items-center gap-2 ${isActive
+                    ? "bg-[#FFF7ED] text-[#EA580C] border-[#FFEDD5] shadow-2xs"
+                    : "bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-gray-50"
+                    }`}
                 >
                   <Icon size={14} className={isActive ? "text-[#F97316]" : "text-gray-400"} />
                   <span>{typeObj.label}</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                      isActive ? "bg-[#EA580C] text-white" : "bg-gray-100 text-gray-600"
-                    }`}
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${isActive ? "bg-[#EA580C] text-white" : "bg-gray-100 text-gray-600"
+                      }`}
                   >
                     {count}
                   </span>
@@ -813,6 +812,7 @@ export default function TransportationPage() {
                     <option value="flight">✈️ Penerbangan (Flight)</option>
                     <option value="train">🚆 Kereta Api (Train)</option>
                     <option value="car">🚗 Sewa Mobil / Rental (Car)</option>
+                    <option value="motorbike">🛵 Sewa Motor (Motorbike)</option>
                     <option value="bus">🚌 Bus / Shuttle / Travel</option>
                     <option value="ferry">🚢 Kapal Laut / Ferry</option>
                     <option value="other">🧭 Transportasi Lainnya</option>

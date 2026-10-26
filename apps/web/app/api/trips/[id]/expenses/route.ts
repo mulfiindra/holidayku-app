@@ -6,6 +6,8 @@ import {
   createExpenseWithApi,
 } from "@/lib/budget";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -104,6 +106,7 @@ export async function POST(
       budget_category_id: String(budget_category_id).trim(),
       amount: parsedAmount,
       expense_date: String(expense_date).trim(),
+      member_id: body.member_id !== undefined ? (body.member_id ? String(body.member_id).trim() : null) : undefined,
     });
 
     if (!result.success) {

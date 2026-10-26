@@ -18,6 +18,7 @@ import {
   Ship,
   Bus,
   Wallet,
+  Receipt,
   CheckSquare,
   Lock,
   LogOut,
@@ -47,7 +48,7 @@ function MemberTripContent() {
   const [tripData, setTripData] = useState<MemberTripDetails | null>(null);
   const [checklistsData, setChecklistsData] = useState<MemberChecklistsData | null>(null);
   const [expenses, setExpenses] = useState<MemberExpenseItem[]>([]);
-  const [activeTab, setActiveTab] = useState<"overview" | "checklists" | "expenses">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "checklists" | "budget" | "expenses">("overview");
 
   // Checklist form state
   const [newChecklistItem, setNewChecklistItem] = useState("");
@@ -272,6 +273,19 @@ function MemberTripContent() {
     }
   };
 
+  // Reload only trip data (for fresh personal budget calculations & categories)
+  const loadTripDataOnly = async () => {
+    try {
+      const tripRes = await fetch("/api/member/trip");
+      const tripJson = await tripRes.json();
+      if (tripRes.ok && tripJson.status === "success") {
+        setTripData(tripJson.data);
+      }
+    } catch (err) {
+      console.error("[Reload Trip Data Error]", err);
+    }
+  };
+
   // Add personal expense
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -322,6 +336,7 @@ function MemberTripContent() {
           message: `Rp ${num.toLocaleString("id-ID")} berhasil dicatat ke pengeluaran pribadimu.`,
         });
         loadExpensesOnly();
+        loadTripDataOnly();
       }
     } catch (err) {
       setExpenseError("Terjadi gangguan koneksi.");
@@ -341,6 +356,7 @@ function MemberTripContent() {
           message: `Pengeluaran "${desc}" berhasil dihapus.`,
         });
         loadExpensesOnly();
+        loadTripDataOnly();
       }
     } catch (err) {
       console.error(err);
@@ -410,6 +426,10 @@ function MemberTripContent() {
   }
 
   const { member, trip, itineraries, transportations, budget_categories } = tripData;
+  const totalEstimasiAcuan = (budget_categories || []).reduce(
+    (sum, item) => sum + (Number(item.allocated_amount) || 0),
+    0
+  );
   const totalPersonalSpent = expenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
   return (
@@ -495,11 +515,11 @@ function MemberTripContent() {
 
       {/* ── TABS NAVIGATION ──────────────────────────────────────────────────── */}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-6">
-        <div className="flex items-center gap-2 border-b border-[#E5E7EB] pb-px">
+        <div className="flex items-center gap-1.5 sm:gap-2 border-b border-[#E5E7EB] pb-px overflow-x-auto scrollbar-none">
           <button
             type="button"
             onClick={() => setActiveTab("overview")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "overview"
                 ? "border-[#F97316] text-[#EA580C]"
                 : "border-transparent text-[#6B7280] hover:text-[#1F2937]"
@@ -512,14 +532,14 @@ function MemberTripContent() {
           <button
             type="button"
             onClick={() => setActiveTab("checklists")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "checklists"
                 ? "border-[#F97316] text-[#EA580C]"
                 : "border-transparent text-[#6B7280] hover:text-[#1F2937]"
             }`}
           >
             <CheckSquare size={16} />
-            <span>Checklist Persiapan</span>
+            <span>Checklist</span>
             {checklistsData && (
               <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-orange-100 text-[#C2410C]">
                 {checklistsData.summary.completed_personal}/{checklistsData.summary.total_personal}
@@ -529,15 +549,33 @@ function MemberTripContent() {
 
           <button
             type="button"
-            onClick={() => setActiveTab("expenses")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
-              activeTab === "expenses"
+            onClick={() => setActiveTab("budget")}
+            className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "budget"
                 ? "border-[#F97316] text-[#EA580C]"
                 : "border-transparent text-[#6B7280] hover:text-[#1F2937]"
             }`}
           >
             <Wallet size={16} />
-            <span>Pengeluaran Pribadi</span>
+            <span>Patungan Biaya</span>
+            {budget_categories.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-orange-100 text-[#C2410C]">
+                {budget_categories.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("expenses")}
+            className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "expenses"
+                ? "border-[#F97316] text-[#EA580C]"
+                : "border-transparent text-[#6B7280] hover:text-[#1F2937]"
+            }`}
+          >
+            <Receipt size={16} />
+            <span>Catatan Pribadi</span>
             {expenses.length > 0 && (
               <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800">
                 {expenses.length}
@@ -696,26 +734,68 @@ function MemberTripContent() {
               )}
             </div>
 
-            {/* Budget Categories Overview */}
+            {/* Patungan Biaya Quick Overview */}
             {budget_categories.length > 0 && (
-              <div className="space-y-3">
-                <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
-                  <Wallet size={16} className="text-[#F97316]" />
-                  <span>Kategori Anggaran Trip</span>
-                </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {budget_categories.map((cat) => (
+              <div className="p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-[#F3F4F6]">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
+                      <Wallet size={16} className="text-[#F97316]" />
+                      <span>Estimasi Patungan Biaya</span>
+                    </h3>
+                    <p className="text-xs text-[#6B7280] mt-0.5">
+                      Estimasi acuan yang perlu disiapkan tiap orang untuk perjalanan ini.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("budget")}
+                    className="text-xs font-bold text-[#F97316] hover:text-[#EA580C] flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <span>Lihat Rincian</span>
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-orange-50/50 border border-orange-100">
+                  <div>
+                    <span className="text-[11px] font-bold text-[#9A3412] uppercase tracking-wider block">
+                      Total Estimasi Tiap Orang
+                    </span>
+                    <span className="text-xl font-extrabold text-[#9A3412] tracking-tight">
+                      {formatRupiah(totalEstimasiAcuan)}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[#6B7280] sm:text-right">
+                    <span>{budget_categories.length} pos acuan biaya perjalanan</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                  {budget_categories.slice(0, 6).map((cat) => (
                     <div
                       key={cat.id}
-                      className="p-3 rounded-xl bg-white border border-[#E5E7EB] shadow-xs text-xs space-y-1"
+                      className="p-3 rounded-xl border border-gray-100 bg-[#FAFAFA] text-xs flex justify-between items-center"
                     >
-                      <span className="text-gray-500 block truncate">{cat.name}</span>
-                      <span className="font-bold text-[#1F2937] block">
+                      <span className="font-medium text-[#374151] truncate mr-2">
+                        {cat.name}
+                      </span>
+                      <span className="font-bold text-[#1F2937] shrink-0">
                         {formatRupiah(Number(cat.allocated_amount || 0))}
                       </span>
                     </div>
                   ))}
                 </div>
+
+                {budget_categories.length > 6 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("budget")}
+                    className="w-full py-2 text-xs font-medium text-gray-500 hover:text-gray-700 bg-gray-50 rounded-xl transition-colors cursor-pointer"
+                  >
+                    +{budget_categories.length - 6} pos biaya lainnya... Klik untuk rincian
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -898,22 +978,153 @@ function MemberTripContent() {
           </div>
         )}
 
-        {/* ── TAB 3: PERSONAL EXPENSES TRACKER ────────────────────────────────── */}
+        {/* ── TAB 3: PATUNGAN BIAYA (ACUAN BERSAMA) ──────────────────────────── */}
+        {activeTab === "budget" && (
+          <div className="space-y-6 max-w-2xl mx-auto">
+            {/* Header section matching receipt style */}
+            <div className="flex items-center justify-between text-xs pb-1">
+              <span className="font-bold tracking-widest text-xs uppercase text-[#4B5563]">
+                Patungan Biaya
+              </span>
+              <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                ✓ Acuan Resmi
+              </span>
+            </div>
+
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
+                Patungan biaya
+              </h2>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#6B7280] mt-1">
+                Estimasi yang perlu disiapkan tiap orang
+              </p>
+            </div>
+
+            {/* Receipt Card */}
+            <div className="bg-white rounded-3xl border border-[#E5E7EB] shadow-xs p-6 sm:p-8 space-y-6">
+              {budget_categories.length === 0 ? (
+                <div className="text-center py-10 text-xs text-[#9CA3AF]">
+                  Belum ada pos acuan patungan yang ditambahkan oleh pengelola trip.
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-4 sm:space-y-5">
+                    {budget_categories.map((cat) => (
+                      <div key={cat.id} className="space-y-1">
+                        <div className="flex items-baseline justify-between text-sm sm:text-base">
+                          <span className="font-semibold text-[#1F2937] shrink-0">
+                            {cat.name}
+                          </span>
+                          <div className="flex-1 mx-2 sm:mx-3 border-b-2 border-dotted border-gray-300 relative -top-1" />
+                          <span className="font-bold text-[#1F2937] tracking-tight shrink-0 tabular-nums">
+                            {formatRupiah(Number(cat.allocated_amount || 0))}
+                          </span>
+                        </div>
+                        {cat.notes && (
+                          <p className="text-xs text-[#6B7280] leading-relaxed pr-8">
+                            {cat.notes}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Divider */}
+                  <div className="border-t-2 border-gray-200 pt-5">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-lg sm:text-xl font-extrabold text-[#111827]">
+                        Total
+                      </span>
+                      <span className="text-xl sm:text-2xl font-black text-[#9A3412] tracking-tight tabular-nums">
+                        {formatRupiah(totalEstimasiAcuan)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Tip Footer / Trip budget notes */}
+                  {tripData.trip.budget_notes ? (
+                    <div className="pt-4 border-t border-dashed border-gray-200">
+                      <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed">
+                        {tripData.trip.budget_notes}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="pt-4 border-t border-dashed border-gray-200">
+                      <p className="text-xs text-[#6B7280] italic leading-relaxed">
+                        Bawa dana cadangan lebih agar santai dan tenang selama berlibur.
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Informational callout card */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-orange-50/60 border border-orange-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h4 className="text-xs font-bold text-[#9A3412] flex items-center gap-1.5">
+                  <Info size={14} />
+                  <span>Informasi untuk Member</span>
+                </h4>
+                <p className="text-xs text-[#7C2D12] leading-relaxed">
+                  Rincian biaya di atas adalah estimasi yang perlu kamu siapkan. Catat pengeluaran aslimu di tab Catatan Pribadi.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("expenses")}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#F97316] hover:bg-[#EA580C] rounded-xl transition-all shadow-xs shrink-0 cursor-pointer"
+              >
+                Catatan Pengeluaran Pribadi →
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ── TAB 4: PERSONAL EXPENSES TRACKER ────────────────────────────────── */}
         {activeTab === "expenses" && (
           <div className="space-y-6">
-            {/* Total Spent Summary Card */}
-            <div className="p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span className="text-xs text-[#6B7280] block font-medium">
-                  Total Pengeluaran Pribadimu
+            {/* Personal Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-1">
+                <span className="text-xs text-[#6B7280] font-medium block">
+                  Total Catatan Pengeluaranmu
                 </span>
-                <span className="text-2xl font-black text-[#1F2937] tracking-tight">
+                <span className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight block">
                   {formatRupiah(totalPersonalSpent)}
                 </span>
+                <span className="text-[11px] text-gray-500 block">
+                  {expenses.length} transaksi pribadi tercatat
+                </span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-[#6B7280] bg-gray-50 border border-gray-100 px-3 py-1.5 rounded-xl">
-                <Info size={14} className="text-[#F97316]" />
-                <span>Pengeluaran ini bersifat pribadi dan terhubung ke akun membermu.</span>
+
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-1">
+                <span className="text-xs text-[#6B7280] font-medium block">
+                  Acuan Patungan Trip
+                </span>
+                <span className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight block">
+                  {formatRupiah(totalEstimasiAcuan)}
+                </span>
+                <span className="text-[11px] text-gray-500 block">
+                  Estimasi acuan per orang ({budget_categories.length} pos)
+                </span>
+              </div>
+
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[#6B7280] block">
+                    Sifat Catatan
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Mandiri
+                  </span>
+                </div>
+                <span className="text-sm font-semibold text-[#1F2937] block pt-1">
+                  Catatan Pribadi Member
+                </span>
+                <span className="text-[11px] text-gray-500 block leading-tight">
+                  Khusus catatanmu sendiri, tidak mempengaruhi kalkulasi acuan grup.
+                </span>
               </div>
             </div>
 

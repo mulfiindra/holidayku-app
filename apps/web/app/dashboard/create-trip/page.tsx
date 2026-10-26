@@ -40,8 +40,12 @@ export default function CreateTripPage() {
 
   const handleTripTypeChange = (type: "solo" | "group") => {
     setTripType(type);
-    if (type === "group" && members.length === 0) {
-      setMembers([""]);
+    if (type === "group") {
+      if (members.length === 0) {
+        setMembers([""]);
+      }
+    } else {
+      setMembers([]);
     }
   };
 
@@ -117,9 +121,10 @@ export default function CreateTripPage() {
     setIsSubmitting(true);
 
     try {
-      const validMembers = members
-        .map((m) => m.trim())
-        .filter((m) => m.length > 0);
+      const validMembers =
+        tripType === "group"
+          ? members.map((m) => m.trim()).filter((m) => m.length > 0)
+          : [];
 
       const res = await fetch("/api/trips", {
         method: "POST",
@@ -354,71 +359,73 @@ export default function CreateTripPage() {
             </div>
           </div>
 
-          {/* Member Assignment Section */}
-          <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <label className="text-xs font-semibold text-[#374151] flex items-center gap-1.5">
-                  <Users size={15} className="text-[#F97316]" />
-                  <span>Daftar Anggota Perjalanan</span>
-                  <span className="text-[11px] font-normal text-[#9CA3AF]">(Opsional)</span>
-                </label>
-                <p className="text-[11px] text-[#6B7280] mt-0.5">
-                  Setiap anggota akan mendapatkan kode akses personal unik (MEM-XXXXXX) untuk melihat trip dan checklist mereka.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={handleAddMember}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F97316] bg-orange-50 hover:bg-orange-100 border border-orange-200/80 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Plus size={13} />
-                <span>Tambah Anggota</span>
-              </button>
-            </div>
-
-            {members.length === 0 ? (
-              <div className="text-center py-4 px-3 border border-dashed border-[#E5E7EB] rounded-lg text-xs text-[#6B7280] bg-[#FAFAFA]">
-                Belum ada anggota yang ditambahkan. Klik{" "}
+          {/* Member Assignment Section (Only visible for Group Trip) */}
+          {tripType === "group" && (
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 space-y-3 transition-all animate-in fade-in duration-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-[#374151] flex items-center gap-1.5">
+                    <Users size={15} className="text-[#F97316]" />
+                    <span>Daftar Anggota Perjalanan</span>
+                    <span className="text-[11px] font-normal text-[#9CA3AF]">(Opsional)</span>
+                  </label>
+                  <p className="text-[11px] text-[#6B7280] mt-0.5">
+                    Setiap anggota akan mendapatkan kode akses personal unik (MEM-XXXXXX) untuk melihat trip dan checklist mereka.
+                  </p>
+                </div>
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={handleAddMember}
-                  className="text-[#F97316] font-semibold hover:underline inline"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F97316] bg-orange-50 hover:bg-orange-100 border border-orange-200/80 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Tambah Anggota
-                </button>{" "}
-                jika perjalanan ini diikuti oleh orang lain.
+                  <Plus size={13} />
+                  <span>Tambah Anggota</span>
+                </button>
               </div>
-            ) : (
-              <div className="space-y-2.5">
-                {members.map((member, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-[#9CA3AF] w-5 text-right">
-                      {idx + 1}.
-                    </span>
-                    <input
-                      type="text"
-                      disabled={isSubmitting}
-                      value={member}
-                      onChange={(e) => handleMemberChange(idx, e.target.value)}
-                      placeholder={`Nama anggota ${idx + 1} (contoh: Ujang, Siti)`}
-                      className="flex-1 px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-lg text-[#1F2937] placeholder-[#9CA3AF] focus:border-[#F97316] focus:outline-none transition-colors"
-                    />
-                    <button
-                      type="button"
-                      disabled={isSubmitting}
-                      onClick={() => handleRemoveMember(idx)}
-                      className="p-2 text-[#9CA3AF] hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                      title="Hapus baris anggota"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+
+              {members.length === 0 ? (
+                <div className="text-center py-4 px-3 border border-dashed border-[#E5E7EB] rounded-lg text-xs text-[#6B7280] bg-[#FAFAFA]">
+                  Belum ada anggota yang ditambahkan. Klik{" "}
+                  <button
+                    type="button"
+                    onClick={handleAddMember}
+                    className="text-[#F97316] font-semibold hover:underline inline"
+                  >
+                    Tambah Anggota
+                  </button>{" "}
+                  jika perjalanan ini diikuti oleh orang lain.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {members.map((member, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-[#9CA3AF] w-5 text-right">
+                        {idx + 1}.
+                      </span>
+                      <input
+                        type="text"
+                        disabled={isSubmitting}
+                        value={member}
+                        onChange={(e) => handleMemberChange(idx, e.target.value)}
+                        placeholder={`Nama anggota ${idx + 1} (contoh: Ujang, Siti)`}
+                        className="flex-1 px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-lg text-[#1F2937] placeholder-[#9CA3AF] focus:border-[#F97316] focus:outline-none transition-colors"
+                      />
+                      <button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() => handleRemoveMember(idx)}
+                        className="p-2 text-[#9CA3AF] hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                        title="Hapus baris anggota"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Dates */}
           <div>

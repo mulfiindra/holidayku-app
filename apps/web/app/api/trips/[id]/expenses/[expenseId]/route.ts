@@ -28,6 +28,7 @@ export async function PATCH(
       budget_category_id?: string;
       amount?: number;
       expense_date?: string;
+      member_id?: string | null;
     } = {};
 
     if (body.description !== undefined) {
@@ -58,6 +59,10 @@ export async function PATCH(
 
     if (body.expense_date !== undefined) {
       payload.expense_date = String(body.expense_date).trim();
+    }
+
+    if (body.member_id !== undefined) {
+      payload.member_id = body.member_id ? String(body.member_id).trim() : null;
     }
 
     const result = await updateExpenseWithApi(

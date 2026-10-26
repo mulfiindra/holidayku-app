@@ -6,6 +6,8 @@ import {
   createBudgetCategoryWithApi,
 } from "@/lib/budget";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -65,7 +67,7 @@ export async function POST(
     }
 
     const body = await req.json();
-    const { name, allocated_amount } = body;
+    const { name, allocated_amount, notes } = body;
 
     if (!name || !name.trim()) {
       return NextResponse.json(
@@ -85,6 +87,7 @@ export async function POST(
     const result = await createBudgetCategoryWithApi(sessionCookie.value, id, {
       name: name.trim(),
       allocated_amount: parsedAllocated,
+      notes: notes !== undefined ? (notes ? String(notes).trim() : null) : undefined,
     });
 
     if (!result.success) {

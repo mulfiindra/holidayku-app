@@ -50,6 +50,7 @@ export interface MemberTripDetails {
     start_date: string;
     end_date: string;
     description: string | null;
+    budget_notes?: string | null;
   };
   itineraries: Array<{
     id: string;
@@ -75,8 +76,24 @@ export interface MemberTripDetails {
     id: string;
     trip_id: string;
     name: string;
+    notes?: string | null;
     allocated_amount: number;
+    spent_amount?: number;
+    remaining_amount?: number;
+    used_percentage?: number;
+    is_over_budget?: boolean;
+    expense_count?: number;
   }>;
+  personal_budget_summary?: {
+    total_allocated: number;
+    total_spent: number;
+    remaining_budget: number;
+    used_percentage: number;
+    is_over_budget: boolean;
+    expense_count: number;
+    category_count: number;
+    budget_notes?: string | null;
+  };
 }
 
 export interface MemberChecklistItem {

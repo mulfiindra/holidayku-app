@@ -23,7 +23,7 @@ export async function PATCH(
     }
 
     const body = await req.json();
-    const payload: { name?: string; allocated_amount?: number } = {};
+    const payload: { name?: string; allocated_amount?: number; notes?: string | null } = {};
 
     if (body.name !== undefined) {
       const nameTrimmed = String(body.name).trim();
@@ -34,6 +34,10 @@ export async function PATCH(
         );
       }
       payload.name = nameTrimmed;
+    }
+
+    if (body.notes !== undefined) {
+      payload.notes = body.notes ? String(body.notes).trim() : null;
     }
 
     if (body.allocated_amount !== undefined) {

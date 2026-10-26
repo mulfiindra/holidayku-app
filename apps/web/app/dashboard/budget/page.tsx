@@ -33,11 +33,12 @@ import type { BudgetCategory, Expense, BudgetSummary } from "@/lib/budget";
 import { useToast } from "@/context/ToastContext";
 
 const CATEGORY_SUGGESTIONS = [
-  "Transportasi",
-  "Akomodasi",
-  "Kuliner & Minuman",
-  "Tiket & Wisata",
-  "Belanja & Oleh-oleh",
+  "Tiket",
+  "Penginapan",
+  "Motor / Sewa Kendaraan",
+  "Makan",
+  "Wisata",
+  "Oleh-oleh",
   "Lain-lain",
 ];
 
@@ -59,14 +60,23 @@ export default function BudgetPage() {
 
   // Filter state for expenses log
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("all");
+  const [selectedMemberFilter, setSelectedMemberFilter] = useState<string>("all");
+  const [expandedCategoryMembers, setExpandedCategoryMembers] = useState<Record<string, boolean>>({});
+  const [showMembersOverview, setShowMembersOverview] = useState(false);
 
   // ── Category Modal (Add / Edit) ──
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<BudgetCategory | null>(null);
   const [catName, setCatName] = useState("");
   const [catAllocated, setCatAllocated] = useState("");
+  const [catNotes, setCatNotes] = useState("");
   const [catFormError, setCatFormError] = useState<string | null>(null);
   const [isSubmittingCat, setIsSubmittingCat] = useState(false);
+
+  // ── Trip Budget Notes (Saran Bawaan) ──
+  const [budgetNotesInput, setBudgetNotesInput] = useState("");
+  const [isEditingNotes, setIsEditingNotes] = useState(false);
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
 
   // ── Expense Modal (Add / Edit) ──
   const [isExpModalOpen, setIsExpModalOpen] = useState(false);
@@ -75,6 +85,7 @@ export default function BudgetPage() {
   const [expCategoryId, setExpCategoryId] = useState("");
   const [expAmount, setExpAmount] = useState("");
   const [expDate, setExpDate] = useState("");
+  const [expMemberId, setExpMemberId] = useState<string>("");
   const [expFormError, setExpFormError] = useState<string | null>(null);
   const [isSubmittingExp, setIsSubmittingExp] = useState(false);
 
@@ -204,20 +215,28 @@ export default function BudgetPage() {
     if (selectedTripId) {
       fetchTripBudgetData(selectedTripId);
       setSelectedCategoryFilter("all");
+      setSelectedMemberFilter("all");
     }
   }, [selectedTripId]);
 
-  // Filtered expenses based on category filter
+  // Filtered expenses based on category and member filter
   const filteredExpenses = useMemo(() => {
-    if (selectedCategoryFilter === "all") return expenses;
-    return expenses.filter((e) => e.budget_category_id === selectedCategoryFilter);
-  }, [expenses, selectedCategoryFilter]);
+    return expenses.filter((e) => {
+      const matchCat =
+        selectedCategoryFilter === "all" || e.budget_category_id === selectedCategoryFilter;
+      const matchMem =
+        selectedMemberFilter === "all" ||
+        (selectedMemberFilter === "unassigned" ? !e.member_id : e.member_id === selectedMemberFilter);
+      return matchCat && matchMem;
+    });
+  }, [expenses, selectedCategoryFilter, selectedMemberFilter]);
 
   // ── Open Category Modal ──
   const handleOpenAddCategory = () => {
     setEditingCategory(null);
     setCatName("");
     setCatAllocated("");
+    setCatNotes("");
     setCatFormError(null);
     setIsCatModalOpen(true);
   };
@@ -226,6 +245,7 @@ export default function BudgetPage() {
     setEditingCategory(cat);
     setCatName(cat.name);
     setCatAllocated(String(cat.allocated_amount));
+    setCatNotes(cat.notes || "");
     setCatFormError(null);
     setIsCatModalOpen(true);
   };
@@ -261,6 +281,7 @@ export default function BudgetPage() {
             body: JSON.stringify({
               name: trimmedName,
               allocated_amount: parsedAllocated,
+              notes: catNotes.trim() || null,
             }),
           }
         );
@@ -283,6 +304,7 @@ export default function BudgetPage() {
             body: JSON.stringify({
               name: trimmedName,
               allocated_amount: parsedAllocated,
+              notes: catNotes.trim() || null,
             }),
           }
         );
@@ -304,6 +326,42 @@ export default function BudgetPage() {
       setIsSubmittingCat(false);
     }
   };
+
+  // ── Save Trip Budget Notes (Saran Bawaan) ──
+  const handleSaveBudgetNotes = async () => {
+    if (!selectedTrip) return;
+    setIsSavingNotes(true);
+    try {
+      const res = await fetch(`/api/trips/${encodeURIComponent(selectedTrip.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          budget_notes: budgetNotesInput.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.status === "success") {
+        showToast({ message: "Pesan acuan budget berhasil diperbarui.", type: "success" });
+        setIsEditingNotes(false);
+        await fetchTripBudgetData(selectedTrip.id);
+        await fetchTrips();
+      } else {
+        showToast({ message: data.message || "Gagal memperbarui catatan.", type: "error" });
+      }
+    } catch (err) {
+      console.error("[Save Budget Notes Error]", err);
+      showToast({ message: "Terjadi kesalahan koneksi.", type: "error" });
+    } finally {
+      setIsSavingNotes(false);
+    }
+  };
+
+  const totalAllocPerMember = useMemo(() => {
+    return categories.reduce((sum, c) => sum + Number(c.allocated_amount || 0), 0);
+  }, [categories]);
+
+  const activeMemberCount = summary?.active_member_count || (selectedTrip?.trip_type === "solo" ? 1 : 1);
+  const totalGroupReference = totalAllocPerMember * activeMemberCount;
 
   // ── Delete Category ──
   const handleDeleteCategory = async () => {
@@ -343,6 +401,7 @@ export default function BudgetPage() {
     setExpDescription("");
     setExpCategoryId(presetCategoryId || (categories[0]?.id || ""));
     setExpAmount("");
+    setExpMemberId("");
 
     // Default to today or trip start date
     const today = new Date().toISOString().split("T")[0];
@@ -359,6 +418,7 @@ export default function BudgetPage() {
     setExpCategoryId(exp.budget_category_id);
     setExpAmount(String(exp.amount));
     setExpDate(exp.expense_date ? String(exp.expense_date).split("T")[0] : "");
+    setExpMemberId(exp.member_id || "");
     setExpFormError(null);
     setIsExpModalOpen(true);
   };
@@ -406,6 +466,7 @@ export default function BudgetPage() {
               budget_category_id: expCategoryId,
               amount: parsedAmount,
               expense_date: expDate,
+              member_id: expMemberId ? expMemberId : null,
             }),
           }
         );
@@ -430,6 +491,7 @@ export default function BudgetPage() {
               budget_category_id: expCategoryId,
               amount: parsedAmount,
               expense_date: expDate,
+              member_id: expMemberId ? expMemberId : null,
             }),
           }
         );
@@ -633,26 +695,42 @@ export default function BudgetPage() {
         <div className="space-y-6">
           {/* ── SUMMARY STAT CARDS ───────────────────────────────────────── */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* 1. Total Anggaran */}
+            {/* 1. Estimasi Acuan per Orang */}
             <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Total Anggaran</span>
+                <span className="text-xs font-semibold text-[#6B7280]">Estimasi Acuan per Orang</span>
                 <div className="w-9 h-9 rounded-xl bg-orange-50 text-[#F97316] flex items-center justify-center border border-orange-100">
                   <Wallet size={18} />
                 </div>
               </div>
               <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
-                {isLoadingData ? "..." : formatIDR(summary?.total_budget || 0)}
+                {isLoadingData ? "..." : formatIDR(totalAllocPerMember)}
               </p>
               <p className="text-[11px] text-[#6B7280] mt-1.5 flex items-center gap-1">
-                <span>{summary?.total_categories || 0} kategori dialokasikan</span>
+                <span>{categories.length} pos rincian acuan patungan</span>
               </p>
             </div>
 
-            {/* 2. Total Pengeluaran */}
+            {/* 2. Estimasi Total Rombongan */}
             <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Total Pengeluaran</span>
+                <span className="text-xs font-semibold text-[#6B7280]">Estimasi Total Grup</span>
+                <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100">
+                  <Users size={18} />
+                </div>
+              </div>
+              <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
+                {isLoadingData ? "..." : formatIDR(totalGroupReference)}
+              </p>
+              <p className="text-[11px] text-[#6B7280] mt-1.5 flex items-center gap-1">
+                <span>Untuk {activeMemberCount} anggota terdaftar</span>
+              </p>
+            </div>
+
+            {/* 3. Total Catatan Pengeluaran */}
+            <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold text-[#6B7280]">Total Catatan Pengeluaran</span>
                 <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
                   <Receipt size={18} />
                 </div>
@@ -661,193 +739,107 @@ export default function BudgetPage() {
                 {isLoadingData ? "..." : formatIDR(summary?.total_spent || 0)}
               </p>
               <p className="text-[11px] text-[#6B7280] mt-1.5 flex items-center gap-1">
-                <span>{summary?.total_expenses || 0} transaksi tercatat</span>
+                <span>{expenses.length} transaksi pribadi & umum dicatat</span>
               </p>
             </div>
 
-            {/* 3. Sisa Anggaran */}
-            <div
-              className={`rounded-2xl border p-5 shadow-2xs hover:shadow-xs transition-shadow ${
-                summary?.is_over_budget
-                  ? "bg-red-50/70 border-red-200"
-                  : "bg-white border-[#E5E7EB]"
-              }`}
-            >
-              <div className="flex items-center justify-between mb-3">
-                <span
-                  className={`text-xs font-semibold ${
-                    summary?.is_over_budget ? "text-red-700" : "text-[#6B7280]"
-                  }`}
-                >
-                  Sisa Anggaran
-                </span>
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
-                    summary?.is_over_budget
-                      ? "bg-red-100 text-red-600 border-red-200"
-                      : "bg-emerald-50 text-emerald-600 border-emerald-100"
-                  }`}
-                >
-                  {summary?.is_over_budget ? <TrendingDown size={18} /> : <TrendingUp size={18} />}
-                </div>
-              </div>
-              <p
-                className={`text-xl sm:text-2xl font-bold tracking-tight ${
-                  summary?.is_over_budget ? "text-red-600" : "text-emerald-600"
-                }`}
-              >
-                {isLoadingData ? "..." : formatIDR(summary?.remaining_budget || 0)}
-              </p>
-              <div className="mt-1.5">
-                {summary?.is_over_budget ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600">
-                    <AlertTriangle size={12} />
-                    <span>Anggaran Terlampaui!</span>
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-emerald-700 font-medium">
-                    Sisa dana masih tersedia
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* 4. Persentase Penggunaan */}
+            {/* 4. Status Acuan */}
             <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Penggunaan</span>
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
-                    summary?.is_over_budget
-                      ? "bg-red-100 text-red-700 border-red-200"
-                      : (summary?.used_percentage || 0) > 85
-                      ? "bg-amber-100 text-amber-800 border-amber-200"
-                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  }`}
-                >
-                  {summary?.is_over_budget
-                    ? "Over Budget"
-                    : (summary?.used_percentage || 0) > 85
-                    ? "Mendekati Batas"
-                    : "Aman"}
+                <span className="text-xs font-semibold text-[#6B7280]">Status Acuan Trip</span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Aktif
                 </span>
               </div>
-              <div className="flex items-baseline gap-2">
-                <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
-                  {isLoadingData ? "..." : `${summary?.used_percentage || 0}%`}
-                </p>
-              </div>
-              {/* Visual Progress Bar */}
-              <div className="w-full bg-gray-100 rounded-full h-2 mt-2.5 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    summary?.is_over_budget
-                      ? "bg-red-500"
-                      : (summary?.used_percentage || 0) > 85
-                      ? "bg-amber-500"
-                      : "bg-[#F97316]"
-                  }`}
-                  style={{ width: `${Math.min(summary?.used_percentage || 0, 100)}%` }}
-                />
-              </div>
+              <p className="text-sm font-bold text-[#1F2937] tracking-tight pt-1">
+                Pusat Acuan Bersama
+              </p>
+              <p className="text-[11px] text-[#6B7280] mt-1.5 leading-tight">
+                Dapat dicek oleh seluruh anggota perjalanan secara real-time.
+              </p>
             </div>
           </div>
 
-          {/* ── SECTION 1: KATEGORI ANGGARAN ─────────────────────────────── */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
+          {/* ── PATUNGAN BIAYA (ACUAN RESMI PERJALANAN) ─────────────────── */}
+          <div className="bg-white rounded-3xl border border-[#E5E7EB] shadow-xs p-6 sm:p-8 space-y-6">
+            {/* Header section matching receipt screenshot */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
               <div>
-                <h2 className="text-base sm:text-lg font-bold text-[#1F2937] flex items-center gap-2">
-                  <PieChart size={20} className="text-[#F97316]" />
-                  <span>Kategori Anggaran</span>
-                  <span className="text-xs font-semibold px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full">
-                    {categories.length}
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[11px] font-bold tracking-widest uppercase text-gray-500">
+                    PATUNGAN BIAYA
                   </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    ✓ Acuan Resmi
+                  </span>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
+                  Patungan biaya
                 </h2>
-                <p className="text-xs text-[#6B7280]">
-                  Alokasi dan batas pengeluaran perjalanan berdasarkan kategori.
+                <p className="text-xs font-bold uppercase tracking-wider text-[#6B7280] mt-1">
+                  ESTIMASI YANG PERLU DISIAPKAN TIAP ORANG
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleOpenAddCategory}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#EA580C] text-xs font-semibold border border-orange-200 transition-colors"
-              >
-                <Plus size={14} />
-                <span>Tambah Kategori</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenAddCategory}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                >
+                  <Plus size={15} />
+                  <span>Tambah Pos Biaya</span>
+                </button>
+              </div>
             </div>
 
+            {/* Receipt Items */}
             {isLoadingData ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {[1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs animate-pulse space-y-3"
-                  >
-                    <div className="h-5 bg-gray-200 rounded w-1/3" />
-                    <div className="h-4 bg-gray-200 rounded w-1/2" />
-                    <div className="h-2 bg-gray-200 rounded w-full" />
-                  </div>
-                ))}
+              <div className="py-12 text-center text-xs text-[#9CA3AF]">
+                <Loader2 size={24} className="animate-spin text-[#F97316] mx-auto mb-2" />
+                <span>Memuat rincian acuan biaya...</span>
               </div>
             ) : categories.length === 0 ? (
-              /* Empty State Categories */
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-8 text-center max-w-lg mx-auto shadow-2xs">
-                <div className="w-12 h-12 rounded-xl bg-orange-50 text-[#F97316] flex items-center justify-center mx-auto mb-3 border border-orange-100">
-                  <Tag size={22} />
+              <div className="text-center py-12 max-w-sm mx-auto space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-orange-50 text-[#F97316] flex items-center justify-center mx-auto border border-orange-100">
+                  <Wallet size={22} />
                 </div>
-                <h4 className="text-sm font-bold text-[#1F2937] mb-1">
-                  Belum Ada Kategori Anggaran
-                </h4>
-                <p className="text-xs text-[#6B7280] mb-4 max-w-sm mx-auto leading-relaxed">
-                  Buat kategori seperti Transportasi, Akomodasi, Kuliner, atau Wisata untuk mengontrol batas pengeluaran trip ini.
+                <h4 className="text-sm font-bold text-[#1F2937]">Belum Ada Pos Biaya Acuan</h4>
+                <p className="text-xs text-[#6B7280] leading-relaxed">
+                  Tambahkan pos biaya seperti Tiket, Penginapan, Makan, Wisata, atau Oleh-oleh sebagai acuan patungan tiap member.
                 </p>
                 <button
                   type="button"
                   onClick={handleOpenAddCategory}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-2xs transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-xs transition-colors"
                 >
                   <Plus size={14} />
-                  <span>Tambah Kategori Pertama</span>
+                  <span>Tambah Pos Pertama</span>
                 </button>
               </div>
             ) : (
-              /* Categories Grid */
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {(summary?.categories || categories).map((cat) => {
-                  const alloc = Number(cat.allocated_amount) || 0;
-                  const spent = Number(cat.spent_amount) || 0;
-                  const remaining = alloc - spent;
-                  const percent = alloc > 0 ? Number(((spent / alloc) * 100).toFixed(1)) : 0;
-                  const isOver = spent > alloc;
-
-                  return (
-                    <div
-                      key={cat.id}
-                      className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between space-y-4"
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-1.5">
-                              <Tag size={15} className="text-[#F97316]" />
-                              <span>{cat.name}</span>
-                            </h3>
-                            <span className="text-[11px] text-[#6B7280]">
-                              {cat.expense_count || 0} transaksi
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1">
+              <div className="space-y-5">
+                <div className="space-y-4 sm:space-y-5">
+                  {categories.map((cat) => (
+                    <div key={cat.id} className="group relative space-y-1">
+                      <div className="flex items-baseline justify-between text-sm sm:text-base">
+                        <span className="font-semibold text-[#1F2937] shrink-0">
+                          {cat.name}
+                        </span>
+                        <div className="flex-1 mx-2 sm:mx-3 border-b-2 border-dotted border-gray-300 relative -top-1" />
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-bold text-[#1F2937] tracking-tight tabular-nums">
+                            {formatIDR(Number(cat.allocated_amount || 0))}
+                          </span>
+                          {/* Admin inline actions */}
+                          <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity ml-1">
                             <button
                               type="button"
                               onClick={() => handleOpenEditCategory(cat)}
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-[#F97316] hover:bg-orange-50 transition-colors"
-                              title="Edit Kategori"
+                              className="p-1 rounded-md text-gray-400 hover:text-[#F97316] hover:bg-orange-50 transition-colors cursor-pointer"
+                              title="Edit pos biaya"
                             >
-                              <Edit2 size={14} />
+                              <Edit2 size={13} />
                             </button>
                             <button
                               type="button"
@@ -855,77 +847,94 @@ export default function BudgetPage() {
                                 setCatToDelete(cat);
                                 setDeleteCatError(null);
                               }}
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                              title="Hapus Kategori"
+                              className="p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              title="Hapus pos biaya"
                             >
-                              <Trash2 size={14} />
+                              <Trash2 size={13} />
                             </button>
                           </div>
                         </div>
-
-                        {/* Amount Numbers */}
-                        <div className="mt-3.5 space-y-1">
-                          <div className="flex justify-between items-baseline text-xs">
-                            <span className="text-[#6B7280]">Terpakai:</span>
-                            <span className="font-bold text-[#1F2937]">{formatIDR(spent)}</span>
-                          </div>
-                          <div className="flex justify-between items-baseline text-xs">
-                            <span className="text-[#6B7280]">Alokasi:</span>
-                            <span className="font-medium text-gray-700">{formatIDR(alloc)}</span>
-                          </div>
-                          <div className="flex justify-between items-baseline text-xs pt-1 border-t border-gray-100">
-                            <span className="text-[#6B7280]">Sisa:</span>
-                            <span
-                              className={`font-semibold ${
-                                isOver ? "text-red-600" : "text-emerald-600"
-                              }`}
-                            >
-                              {formatIDR(remaining)}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Progress Bar */}
-                        <div className="mt-3">
-                          <div className="flex justify-between text-[10px] text-[#6B7280] mb-1">
-                            <span>Penggunaan</span>
-                            <span className={`font-bold ${isOver ? "text-red-600" : "text-gray-700"}`}>
-                              {percent}%
-                            </span>
-                          </div>
-                          <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-300 ${
-                                isOver
-                                  ? "bg-red-500"
-                                  : percent > 85
-                                  ? "bg-amber-500"
-                                  : "bg-[#F97316]"
-                              }`}
-                              style={{ width: `${Math.min(percent, 100)}%` }}
-                            />
-                          </div>
-                        </div>
                       </div>
+                      {cat.notes && (
+                        <p className="text-xs text-[#6B7280] leading-relaxed pr-12">
+                          {cat.notes}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
 
-                      <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
+                {/* Solid Divider */}
+                <div className="border-t-2 border-gray-200 pt-5">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-lg sm:text-xl font-extrabold text-[#111827]">
+                      Total
+                    </span>
+                    <span className="text-2xl sm:text-3xl font-black text-[#9A3412] tracking-tight tabular-nums">
+                      {formatIDR(totalAllocPerMember)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Footer Note / Pesan Saran */}
+                <div className="pt-4 border-t border-dashed border-gray-200">
+                  {isEditingNotes ? (
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-[#374151]">
+                        Catatan / Pesan Saran di Bawah Total
+                      </label>
+                      <input
+                        type="text"
+                        value={budgetNotesInput}
+                        onChange={(e) => setBudgetNotesInput(e.target.value)}
+                        placeholder="Contoh: Bawa Rp1-1,5 jt biar santai, jangan pas-pasan."
+                        maxLength={255}
+                        className="w-full px-3.5 py-2 text-xs sm:text-sm bg-gray-50 border border-gray-300 rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white"
+                      />
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => handleOpenAddExpense(cat.id)}
-                          className="text-[11px] font-semibold text-[#F97316] hover:text-[#EA580C] inline-flex items-center gap-1 transition-colors"
+                          disabled={isSavingNotes}
+                          onClick={handleSaveBudgetNotes}
+                          className="px-3 py-1.5 rounded-lg bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold disabled:opacity-50 flex items-center gap-1 cursor-pointer"
                         >
-                          <Plus size={12} />
-                          <span>Catat Pengeluaran</span>
+                          {isSavingNotes && <Loader2 size={12} className="animate-spin" />}
+                          <span>Simpan Pesan</span>
                         </button>
-                        {isOver && (
-                          <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full border border-red-200">
-                            Over Budget
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsEditingNotes(false);
+                            setBudgetNotesInput(selectedTrip.budget_notes || summary?.budget_notes || "");
+                          }}
+                          className="px-3 py-1.5 rounded-lg text-gray-500 hover:bg-gray-100 text-xs font-medium cursor-pointer"
+                        >
+                          Batal
+                        </button>
                       </div>
                     </div>
-                  );
-                })}
+                  ) : (
+                    <div className="flex items-start justify-between gap-3 text-xs sm:text-sm text-[#4B5563]">
+                      <p className="leading-relaxed">
+                        {selectedTrip.budget_notes || summary?.budget_notes || (
+                          <span className="italic text-gray-400">
+                            Belum ada pesan saran di bawah total (klik edit untuk menambahkan pesan seperti: "Bawa Rp1-1,5 jt biar santai, jangan pas-pasan.")
+                          </span>
+                        )}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBudgetNotesInput(selectedTrip.budget_notes || summary?.budget_notes || "");
+                          setIsEditingNotes(true);
+                        }}
+                        className="text-xs font-semibold text-[#F97316] hover:text-[#EA580C] shrink-0 underline cursor-pointer"
+                      >
+                        Edit Pesan
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -946,9 +955,9 @@ export default function BudgetPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {/* Category Filter Combobox */}
-                <div className="relative min-w-[170px]">
+                <div className="relative min-w-[160px]">
                   <select
                     value={selectedCategoryFilter}
                     onChange={(e) => setSelectedCategoryFilter(e.target.value)}
@@ -967,11 +976,34 @@ export default function BudgetPage() {
                   />
                 </div>
 
+                {/* Member Filter Combobox */}
+                {summary?.members_summary && summary.members_summary.length > 0 && (
+                  <div className="relative min-w-[160px]">
+                    <select
+                      value={selectedMemberFilter}
+                      onChange={(e) => setSelectedMemberFilter(e.target.value)}
+                      className="w-full appearance-none pl-3 pr-8 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#374151] focus:outline-none focus:border-[#F97316] transition-colors cursor-pointer"
+                    >
+                      <option value="all">Semua Anggota</option>
+                      <option value="unassigned">Umum / Admin (Bersama)</option>
+                      {summary.members_summary.map((m) => (
+                        <option key={m.member_id} value={m.member_id}>
+                          {m.member_name} ({m.member_code})
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={14}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                    />
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={() => handleOpenAddExpense()}
                   disabled={categories.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <Plus size={14} />
                   <span>Catat Pengeluaran</span>
@@ -997,15 +1029,15 @@ export default function BudgetPage() {
                 <p className="text-xs text-[#6B7280] mb-4 max-w-sm mx-auto leading-relaxed">
                   {categories.length === 0
                     ? "Tambahkan kategori anggaran terlebih dahulu sebelum mencatat transaksi pengeluaran."
-                    : selectedCategoryFilter !== "all"
-                    ? "Tidak ada transaksi pengeluaran pada kategori yang dipilih."
+                    : selectedCategoryFilter !== "all" || selectedMemberFilter !== "all"
+                    ? "Tidak ada transaksi pengeluaran yang sesuai dengan filter yang dipilih."
                     : "Mulai catat transaksi pengeluaran seperti tiket, hotel, atau makanan untuk memantau sisa anggaran."}
                 </p>
-                {categories.length > 0 && selectedCategoryFilter === "all" && (
+                {categories.length > 0 && selectedCategoryFilter === "all" && selectedMemberFilter === "all" && (
                   <button
                     type="button"
                     onClick={() => handleOpenAddExpense()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                   >
                     <Plus size={14} />
                     <span>Catat Pengeluaran Pertama</span>
@@ -1022,6 +1054,7 @@ export default function BudgetPage() {
                         <th className="py-3 px-4">Tanggal</th>
                         <th className="py-3 px-4">Deskripsi</th>
                         <th className="py-3 px-4">Kategori</th>
+                        <th className="py-3 px-4">Untuk Anggota</th>
                         <th className="py-3 px-4 text-right">Nominal</th>
                         <th className="py-3 px-4 text-right">Aksi</th>
                       </tr>
@@ -1046,6 +1079,19 @@ export default function BudgetPage() {
                               <span>{exp.category_name || "Kategori"}</span>
                             </span>
                           </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            {exp.member_name ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                                <Users size={11} />
+                                <span>{exp.member_name}</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200">
+                                <User size={11} />
+                                <span>Umum / Admin</span>
+                              </span>
+                            )}
+                          </td>
                           <td className="py-3 px-4 text-right font-bold text-[#1F2937] whitespace-nowrap">
                             {formatIDR(Number(exp.amount))}
                           </td>
@@ -1054,7 +1100,7 @@ export default function BudgetPage() {
                               <button
                                 type="button"
                                 onClick={() => handleOpenEditExpense(exp)}
-                                className="p-1.5 rounded-lg text-gray-400 hover:text-[#F97316] hover:bg-orange-50 transition-colors"
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-[#F97316] hover:bg-orange-50 transition-colors cursor-pointer"
                                 title="Edit Transaksi"
                               >
                                 <Edit2 size={13} />
@@ -1065,7 +1111,7 @@ export default function BudgetPage() {
                                   setExpToDelete(exp);
                                   setDeleteExpError(null);
                                 }}
-                                className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                                 title="Hapus Transaksi"
                               >
                                 <Trash2 size={13} />
@@ -1141,7 +1187,7 @@ export default function BudgetPage() {
               {/* Allocated Amount */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Alokasi Batas Anggaran (Rp) <span className="text-red-500">*</span>
+                  Estimasi Acuan per Orang (Rp) <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">
@@ -1153,7 +1199,7 @@ export default function BudgetPage() {
                     step="any"
                     value={catAllocated}
                     onChange={(e) => setCatAllocated(e.target.value)}
-                    placeholder="Contoh: 2500000"
+                    placeholder="Contoh: 160000"
                     className="w-full pl-10 pr-3.5 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all"
                     required
                   />
@@ -1163,6 +1209,21 @@ export default function BudgetPage() {
                     Pratinjau: <span className="font-bold text-[#1F2937]">{formatIDR(Number(catAllocated))}</span>
                   </p>
                 )}
+              </div>
+
+              {/* Notes / Description */}
+              <div>
+                <label className="block text-xs font-bold text-[#374151] mb-1.5">
+                  Catatan / Keterangan (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={catNotes}
+                  onChange={(e) => setCatNotes(e.target.value)}
+                  placeholder="Contoh: Tiket perjalanan pulang pergi, Alokasi makan 2 hari"
+                  maxLength={255}
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-medium text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all"
+                />
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
@@ -1246,7 +1307,7 @@ export default function BudgetPage() {
                     </option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} (Alokasi: {formatIDR(c.allocated_amount)})
+                        {c.name} (Alokasi: {formatIDR(c.allocated_amount)}/org)
                       </option>
                     ))}
                   </select>
@@ -1255,6 +1316,34 @@ export default function BudgetPage() {
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
                   />
                 </div>
+              </div>
+
+              {/* Member Assignment (Optional) */}
+              <div>
+                <label className="block text-xs font-bold text-[#374151] mb-1.5">
+                  Untuk Anggota <span className="text-gray-400 font-normal">(Opsional)</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={expMemberId}
+                    onChange={(e) => setExpMemberId(e.target.value)}
+                    className="w-full appearance-none pl-3.5 pr-10 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all cursor-pointer"
+                  >
+                    <option value="">Umum / Admin (Pengeluaran Bersama)</option>
+                    {summary?.members_summary?.map((m) => (
+                      <option key={m.member_id} value={m.member_id}>
+                        {m.member_name} ({m.member_code})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={16}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                  />
+                </div>
+                <p className="text-[11px] text-[#6B7280] mt-1">
+                  Pilih anggota jika pengeluaran ini merupakan pengeluaran pribadi anggota tersebut.
+                </p>
               </div>
 
               {/* Amount */}

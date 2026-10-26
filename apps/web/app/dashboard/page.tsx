@@ -72,24 +72,24 @@ export default async function DashboardOverviewPage() {
       bgColor: "bg-blue-50",
       borderColor: "border-blue-100",
     },
-    {
-      title: "Progress Checklist",
-      value: "—",
-      status: "Checklist belum dibuat",
-      icon: CheckSquare,
-      color: "text-emerald-600",
-      bgColor: "bg-emerald-50",
-      borderColor: "border-emerald-100",
-    },
-    {
-      title: "Ringkasan Anggaran",
-      value: "Rp 0",
-      status: "Belum ada alokasi anggaran",
-      icon: Wallet,
-      color: "text-purple-600",
-      bgColor: "bg-purple-50",
-      borderColor: "border-purple-100",
-    },
+    // {
+    //   title: "Progress Checklist",
+    //   value: "—",
+    //   status: "Checklist belum dibuat",
+    //   icon: CheckSquare,
+    //   color: "text-emerald-600",
+    //   bgColor: "bg-emerald-50",
+    //   borderColor: "border-emerald-100",
+    // },
+    // {
+    //   title: "Ringkasan Anggaran",
+    //   value: "Rp 0",
+    //   status: "Belum ada alokasi anggaran",
+    //   icon: Wallet,
+    //   color: "text-purple-600",
+    //   bgColor: "bg-purple-50",
+    //   borderColor: "border-purple-100",
+    // },
   ];
 
   return (
