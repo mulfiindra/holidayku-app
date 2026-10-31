@@ -11,6 +11,15 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Izinkan akses origin dari IP lokal (termasuk port) agar bisa diakses lancar via HP / device lain di satu WiFi
+  allowedDevOrigins: [
+    "192.168.1.4",
+    "192.168.1.4:3000",
+    "192.168.*",
+    "10.*",
+    "*.local",
+    "localhost:3000",
+  ],
 };
 
 export default nextConfig;

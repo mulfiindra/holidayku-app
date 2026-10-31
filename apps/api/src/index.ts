@@ -238,6 +238,7 @@ const app = new Elysia()
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:3001",
+        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$/,
       ],
       credentials: true,
       allowedHeaders: ["Content-Type", "Authorization", "Cookie", "X-Member-Token"],
