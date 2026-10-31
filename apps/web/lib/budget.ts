@@ -1,32 +1,9 @@
-export interface MemberCategorySpending {
-  member_id: string;
-  member_name: string;
-  member_code: string;
-  spent_amount: number;
-  remaining_amount: number;
-  used_percentage: number;
-  is_over_budget: boolean;
-  expense_count: number;
-}
-
 export interface BudgetCategory {
   id: string;
   trip_id: string;
   name: string;
   notes?: string | null;
   allocated_amount: number; // Reference allocation per member
-  member_count?: number;
-  total_reference_amount?: number;
-  total_spent?: number;
-  spent_amount?: number; // Total spent across trip (backward-compatible alias)
-  expense_count?: number;
-  remaining_amount?: number;
-  remaining_reference_amount?: number;
-  used_percentage?: number;
-  is_over_budget?: boolean;
-  unassigned_spent?: number;
-  members_spending?: MemberCategorySpending[];
-  over_budget_members_count?: number;
 }
 
 export interface BudgetCategoryInput {
@@ -52,36 +29,16 @@ export interface ExpenseInput {
   budget_category_id: string;
   amount: number;
   expense_date: string;
-  member_id?: string | null;
-}
-
-export interface MemberBudgetSummary {
-  member_id: string;
-  member_name: string;
-  member_code: string;
-  total_allocated: number;
-  total_spent: number;
-  remaining_budget: number;
-  used_percentage: number;
-  is_over_budget: boolean;
-  expense_count: number;
 }
 
 export interface BudgetSummary {
   total_categories: number;
-  total_expenses: number;
   active_member_count?: number;
+  member_count?: number;
   reference_budget_per_member?: number;
-  total_reference_budget?: number;
-  total_spent: number;
-  unassigned_spent?: number;
-  total_budget: number; // Backward-compatible alias for total_reference_budget
-  remaining_budget: number;
-  used_percentage: number;
-  is_over_budget: boolean;
-  members_summary?: MemberBudgetSummary[];
-  categories: BudgetCategory[];
   budget_notes?: string | null;
+  budget_status?: string;
+  categories: BudgetCategory[];
 }
 
 const API_URL = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";

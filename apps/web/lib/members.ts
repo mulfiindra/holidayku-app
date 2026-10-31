@@ -78,21 +78,13 @@ export interface MemberTripDetails {
     name: string;
     notes?: string | null;
     allocated_amount: number;
-    spent_amount?: number;
-    remaining_amount?: number;
-    used_percentage?: number;
-    is_over_budget?: boolean;
-    expense_count?: number;
   }>;
   personal_budget_summary?: {
     total_allocated: number;
-    total_spent: number;
-    remaining_budget: number;
-    used_percentage: number;
-    is_over_budget: boolean;
-    expense_count: number;
+    reference_budget_per_member?: number;
     category_count: number;
     budget_notes?: string | null;
+    budget_status?: string;
   };
 }
 
@@ -417,7 +409,7 @@ export async function getMemberExpensesWithApi(memberToken: string): Promise<{
   success: boolean;
   statusCode?: number;
   data?: MemberExpenseItem[];
-  summary?: { total_spent: number; count: number };
+  summary?: { count: number };
   error?: string;
 }> {
   try {

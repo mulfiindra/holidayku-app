@@ -5,24 +5,24 @@ const API_BASE = "http://localhost:3001";
 const DB_URL = process.env.DATABASE_URL || "postgres://postgres:pgsqlmulfi@localhost:5432/db_holidayku";
 const sql = postgres(DB_URL);
 
-describe("Fix Budget Calculation: Per-Member Budget Reference", () => {
+describe("Budget Concept Simplification & Admin As Trip Participant Tests", () => {
   const timestamp = Date.now();
   const adminUser = {
-    name: "Admin Budget Tester",
-    email: `admin_budget_${timestamp}@example.com`,
+    name: "Ujang Admin",
+    email: `ujang_admin_${timestamp}@example.com`,
     password: "Password123!",
   };
 
   let adminToken = "";
   let adminUserId = "";
-  let tripId = "";
-  let tripCode = "";
+  let groupTripId = "";
+  let groupTripCode = "";
+
+  let soloTripId = "";
+  let soloTripCode = "";
+  let adminMemberCode = "";
 
   // Members
-  let ujangMemberId = "";
-  let ujangMemberCode = "";
-  let ujangSessionToken = "";
-
   let budiMemberId = "";
   let budiMemberCode = "";
   let budiSessionToken = "";
@@ -32,11 +32,14 @@ describe("Fix Budget Calculation: Per-Member Budget Reference", () => {
   let sitiSessionToken = "";
 
   // Categories
+  let tiketCatId = "";
+  let hotelCatId = "";
   let kulinerCatId = "";
-  let zeroCatId = "";
 
-  // Solo Trip (no extra members)
-  let soloTripId = "";
+  // Expenses
+  let budiExpenseId = "";
+  let sitiExpenseId = "";
+  let adminExpenseId = "";
 
   beforeAll(async () => {
     // 1. Register & Login Admin
@@ -55,103 +58,14 @@ describe("Fix Budget Calculation: Per-Member Budget Reference", () => {
     const loginData = await loginRes.json();
     adminToken = loginData.token;
     adminUserId = loginData.user.id;
-
-    // 2. Create Group Trip (creator is automatically added as admin member in trip_members)
-    const tripRes = await fetch(`${API_BASE}/trips`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${adminToken}`,
-      },
-      body: JSON.stringify({
-        trip_name: `Group Budget Trip ${timestamp}`,
-        destination: "Bandung, Jawa Barat",
-        trip_type: "group",
-        start_date: "2026-11-01",
-        end_date: "2026-11-05",
-        description: "Test trip for per-member budget reference",
-      }),
-    });
-    expect(tripRes.status).toBe(201);
-    const tripData = await tripRes.json();
-    tripId = tripData.data.id;
-    tripCode = tripData.data.trip_code;
-
-    // 3. Add Members: Ujang, Budi, Siti (total active members = 4 including creator)
-    const addMember = async (name: string) => {
-      const res = await fetch(`${API_BASE}/trips/${tripId}/members`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({ name }),
-      });
-      expect(res.status).toBe(201);
-      const data = await res.json();
-      return { id: data.data.id, member_code: data.data.member_code };
-    };
-
-    const ujang = await addMember("Ujang");
-    ujangMemberId = ujang.id;
-    ujangMemberCode = ujang.member_code;
-
-    const budi = await addMember("Budi");
-    budiMemberId = budi.id;
-    budiMemberCode = budi.member_code;
-
-    const siti = await addMember("Siti");
-    sitiMemberId = siti.id;
-    sitiMemberCode = siti.member_code;
-
-    // 4. Authenticate each member to obtain session tokens
-    const authMember = async (code: string) => {
-      const res = await fetch(`${API_BASE}/member/auth`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
-      });
-      expect(res.status).toBe(200);
-      const data = await res.json();
-      return data.token;
-    };
-
-    ujangSessionToken = await authMember(ujangMemberCode);
-    budiSessionToken = await authMember(budiMemberCode);
-    sitiSessionToken = await authMember(sitiMemberCode);
-
-    // 5. Admin creates budget category "Kuliner & Minuman" with Rp500,000 per member reference
-    const catRes = await fetch(`${API_BASE}/trips/${tripId}/budget-categories`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${adminToken}`,
-      },
-      body: JSON.stringify({
-        name: "Kuliner & Minuman",
-        allocated_amount: 500000,
-        icon: "food",
-        color: "#F59E0B",
-      }),
-    });
-    expect(catRes.status).toBe(201);
-    const catData = await catRes.json();
-    kulinerCatId = catData.data.id;
   });
 
   afterAll(async () => {
-    // Clean up test data
-    if (tripId) {
-      await fetch(`${API_BASE}/trips/${tripId}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
+    if (groupTripId) {
+      await sql`DELETE FROM trips WHERE id = ${groupTripId}`;
     }
     if (soloTripId) {
-      await fetch(`${API_BASE}/trips/${soloTripId}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
+      await sql`DELETE FROM trips WHERE id = ${soloTripId}`;
     }
     if (adminUserId) {
       await sql`DELETE FROM users WHERE id = ${adminUserId}`;
@@ -159,515 +73,505 @@ describe("Fix Budget Calculation: Per-Member Budget Reference", () => {
     await sql.end();
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // TEST 1: A member's expense affects only that member's budget usage
-  // ───────────────────────────────────────────────────────────────────────────
-  it("1. A member's expense affects only that member's budget usage", async () => {
-    // Ujang records Rp50,000
-    const expRes = await fetch(`${API_BASE}/member/expenses`, {
+  // ── KEANGGOTAAN TRIP TESTS ───────────────────────────────────────────────
+
+  it("1. Admin otomatis menjadi peserta ketika membuat Solo Trip", async () => {
+    const res = await fetch(`${API_BASE}/trips`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-member-token": ujangSessionToken,
+        Authorization: `Bearer ${adminToken}`,
       },
       body: JSON.stringify({
-        budget_category_id: kulinerCatId,
-        amount: 50000,
-        expense_date: "2026-11-02",
-        description: "Makan Siang Ujang",
+        trip_name: `Solo Trip ${timestamp}`,
+        destination: "Lombok",
+        trip_type: "solo",
+        start_date: "2026-11-10",
+        end_date: "2026-11-15",
       }),
     });
-    expect(expRes.status).toBe(201);
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    soloTripId = json.data.id;
+    soloTripCode = json.data.trip_code;
 
-    // Fetch Ujang's personal budget summary
-    const summaryRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": ujangSessionToken },
-    });
-    expect(summaryRes.status).toBe(200);
-    const summaryData = await summaryRes.json();
-    expect(summaryData.status).toBe("success");
-
-    const personal = summaryData.data.personal_summary;
-    expect(personal.total_allocated).toBe(500000);
-    expect(personal.total_spent).toBe(50000);
-    expect(personal.remaining_amount).toBe(450000);
-    expect(personal.used_percentage).toBe(10);
-    expect(personal.is_over_budget).toBe(false);
-
-    // Also check member trip overview category breakdown
-    const tripOverviewRes = await fetch(`${API_BASE}/member/trip`, {
-      headers: { "x-member-token": ujangSessionToken },
-    });
-    const tripOverviewData = await tripOverviewRes.json();
-    const kuliner = tripOverviewData.data.budget_categories.find((c: any) => c.id === kulinerCatId);
-    expect(kuliner).toBeDefined();
-    expect(kuliner.spent_amount).toBe(50000);
-    expect(kuliner.remaining_amount).toBe(450000);
-    expect(kuliner.is_over_budget).toBe(false);
+    // Check members list returned
+    expect(json.data.members).toBeDefined();
+    expect(json.data.members.length).toBe(1);
+    expect(json.data.members[0].role).toBe("admin");
+    expect(json.data.members[0].name).toBe(adminUser.name);
+    expect(json.data.members[0].member_code).toMatch(/^MEM-[A-Z0-9]{6}$/);
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // TEST 2: Expenses from two members are counted separately
-  // ───────────────────────────────────────────────────────────────────────────
-  it("2. Expenses from two members are counted separately", async () => {
-    // Budi records Rp450,000 in Kuliner & Minuman
+  it("2. Solo Trip memiliki satu peserta", async () => {
+    const detailRes = await fetch(`${API_BASE}/trips/${soloTripId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(detailRes.status).toBe(200);
+    const detailJson = await detailRes.json();
+    expect(detailJson.data.members.length).toBe(1);
+    expect(detailJson.data.members[0].user_id).toBe(adminUserId);
+
+    const memberListRes = await fetch(`${API_BASE}/trips/${soloTripId}/members`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(memberListRes.status).toBe(200);
+    const memberListJson = await memberListRes.json();
+    expect(memberListJson.count).toBe(1);
+  });
+
+  it("3. Admin otomatis menjadi peserta pertama ketika membuat Group Trip", async () => {
+    const res = await fetch(`${API_BASE}/trips`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        trip_name: `Group Trip ${timestamp}`,
+        destination: "Yogyakarta",
+        trip_type: "group",
+        start_date: "2026-12-01",
+        end_date: "2026-12-05",
+        members: ["Budi", "Siti"],
+      }),
+    });
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    groupTripId = json.data.id;
+    groupTripCode = json.data.trip_code;
+
+    expect(json.data.members.length).toBe(3);
+    expect(json.data.members[0].role).toBe("admin");
+    expect(json.data.members[0].name).toBe(adminUser.name);
+    expect(json.data.members[0].member_code).toMatch(/^MEM-[A-Z0-9]{6}$/);
+    adminMemberCode = json.data.members[0].member_code;
+
+    // Save member details for subsequent tests
+    const budi = json.data.members.find((m: any) => m.name === "Budi");
+    const siti = json.data.members.find((m: any) => m.name === "Siti");
+    budiMemberId = budi.id;
+    budiMemberCode = budi.member_code;
+    sitiMemberId = siti.id;
+    sitiMemberCode = siti.member_code;
+  });
+
+  it("4. Admin tidak dihitung dua kali (deduplikasi keanggotaan)", async () => {
+    // If admin attempts to add themselves again via POST /trips/:id/members
+    const dupRes = await fetch(`${API_BASE}/trips/${groupTripId}/members`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ name: adminUser.name }),
+    });
+    expect(dupRes.status).toBe(400);
+
+    // Verify member count in database
+    const membersInDb = await sql`SELECT * FROM trip_members WHERE trip_id = ${groupTripId}`;
+    expect(membersInDb.length).toBe(3);
+    const adminRows = membersInDb.filter((m) => m.role === "admin");
+    expect(adminRows.length).toBe(1);
+  });
+
+  it("5. Penambahan anggota lain tetap berfungsi", async () => {
+    const addRes = await fetch(`${API_BASE}/trips/${groupTripId}/members`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ name: "Andi" }),
+    });
+    expect(addRes.status).toBe(201);
+    const addJson = await addRes.json();
+    expect(addJson.data.name).toBe("Andi");
+    expect(addJson.data.role).toBe("member");
+    expect(addJson.data.member_code).toMatch(/^MEM-[A-Z0-9]{6}$/);
+
+    // Delete Andi to keep count predictable for remaining tests
+    const delRes = await fetch(`${API_BASE}/trips/${groupTripId}/members/${addJson.data.id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(delRes.status).toBe(200);
+  });
+
+  it("6. Jumlah peserta sesuai dengan jumlah keanggotaan aktif", async () => {
+    const listRes = await fetch(`${API_BASE}/trips/${groupTripId}/members`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const listJson = await listRes.json();
+    expect(listJson.count).toBe(3); // Ujang (Admin) + Budi + Siti
+  });
+
+  it("7. Member code tetap berfungsi untuk anggota lain", async () => {
+    // Authenticate Budi
+    const budiAuthRes = await fetch(`${API_BASE}/member/auth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: budiMemberCode }),
+    });
+    expect(budiAuthRes.status).toBe(200);
+    const budiAuthData = await budiAuthRes.json();
+    expect(budiAuthData.status).toBe("success");
+    budiSessionToken = budiAuthData.token;
+
+    // Authenticate Siti
+    const sitiAuthRes = await fetch(`${API_BASE}/member/auth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: sitiMemberCode }),
+    });
+    expect(sitiAuthRes.status).toBe(200);
+    const sitiAuthData = await sitiAuthRes.json();
+    expect(sitiAuthData.status).toBe("success");
+    sitiSessionToken = sitiAuthData.token;
+  });
+
+  it("8. Admin dapat mengakses fitur traveler untuk dirinya sendiri", async () => {
+    // Admin creates personal checklist item on trip via admin session
+    const chkRes = await fetch(`${API_BASE}/trips/${groupTripId}/checklists`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ item: "Kamera & Baterai Cadangan" }),
+    });
+    expect(chkRes.status).toBe(201);
+
+    // Admin can also authenticate with their own member_code on /member/auth (as entered on landing page)
+    const adminAuthRes = await fetch(`${API_BASE}/member/auth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: adminMemberCode }),
+    });
+    expect(adminAuthRes.status).toBe(200);
+    const adminAuthData = await adminAuthRes.json();
+    expect(adminAuthData.status).toBe("success");
+    expect(adminAuthData.member.name).toBe(adminUser.name);
+    expect(adminAuthData.member.role).toBe("admin");
+    expect(adminAuthData.token).toBeDefined();
+
+    // Verify Admin can load /member/trip using that member session
+    const memberTripRes = await fetch(`${API_BASE}/member/trip`, {
+      headers: { Authorization: `Bearer ${adminAuthData.token}` },
+    });
+    expect(memberTripRes.status).toBe(200);
+    const memberTripData = await memberTripRes.json();
+    expect(memberTripData.data.trip.id).toBe(groupTripId);
+    expect(memberTripData.data.member.name).toBe(adminUser.name);
+  });
+
+  // ── BUDGET TESTS ─────────────────────────────────────────────────────────
+
+  it("9. Admin dapat membuat kategori estimasi", async () => {
+    const cat1Res = await fetch(`${API_BASE}/trips/${groupTripId}/budget-categories`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        name: "Tiket Transportasi",
+        allocated_amount: 500000,
+        notes: "Tiket kereta PP",
+      }),
+    });
+    expect(cat1Res.status).toBe(201);
+    const cat1Data = await cat1Res.json();
+    tiketCatId = cat1Data.data.id;
+
+    const cat2Res = await fetch(`${API_BASE}/trips/${groupTripId}/budget-categories`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        name: "Penginapan Hotel",
+        allocated_amount: 400000,
+        notes: "Hotel 2 malam",
+      }),
+    });
+    expect(cat2Res.status).toBe(201);
+    const cat2Data = await cat2Res.json();
+    hotelCatId = cat2Data.data.id;
+
+    const cat3Res = await fetch(`${API_BASE}/trips/${groupTripId}/budget-categories`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        name: "Kuliner & Makan",
+        allocated_amount: 300000,
+        notes: "Kuliner lokal",
+      }),
+    });
+    expect(cat3Res.status).toBe(201);
+    const cat3Data = await cat3Res.json();
+    kulinerCatId = cat3Data.data.id;
+  });
+
+  it("10. Total estimasi per orang dihitung dengan benar (SUM allocated_amount)", async () => {
+    const sumRes = await fetch(`${API_BASE}/trips/${groupTripId}/budget-summary`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(sumRes.status).toBe(200);
+    const sumJson = await sumRes.json();
+
+    // 500.000 + 400.000 + 300.000 = 1.200.000
+    expect(sumJson.data.reference_budget_per_member).toBe(1200000);
+    expect(sumJson.data.total_categories).toBe(3);
+    expect(sumJson.data.active_member_count).toBe(3);
+
+    // Verify aggregate calculation fields were completely removed
+    expect(sumJson.data.total_spent).toBeUndefined();
+    expect(sumJson.data.remaining_budget).toBeUndefined();
+    expect(sumJson.data.is_over_budget).toBeUndefined();
+    expect(sumJson.data.members_summary).toBeUndefined();
+  });
+
+  it("11. Admin dapat mengubah dan menghapus kategori sesuai aturan", async () => {
+    // Create temporary category
+    const tempRes = await fetch(`${API_BASE}/trips/${groupTripId}/budget-categories`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        name: "Oleh-Oleh Khas",
+        allocated_amount: 150000,
+      }),
+    });
+    expect(tempRes.status).toBe(201);
+    const tempCat = await tempRes.json();
+
+    // Update category
+    const updateRes = await fetch(
+      `${API_BASE}/trips/${groupTripId}/budget-categories/${tempCat.data.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          allocated_amount: 200000,
+          notes: "Bakpia dan suvenir",
+        }),
+      }
+    );
+    expect(updateRes.status).toBe(200);
+
+    // Delete category
+    const delRes = await fetch(
+      `${API_BASE}/trips/${groupTripId}/budget-categories/${tempCat.data.id}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }
+    );
+    expect(delRes.status).toBe(200);
+  });
+
+  it("12. Member dapat membuat catatan pengeluaran pribadi", async () => {
+    // Budi logs personal expense
     const budiExpRes = await fetch(`${API_BASE}/member/expenses`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-member-token": budiSessionToken,
+        Authorization: `Bearer ${budiSessionToken}`,
       },
       body: JSON.stringify({
         budget_category_id: kulinerCatId,
-        amount: 450000,
-        expense_date: "2026-11-02",
-        description: "Kuliner Seafood Budi",
+        description: "Gudeg Yu Djum",
+        amount: 85000,
+        expense_date: "2026-12-01",
       }),
     });
     expect(budiExpRes.status).toBe(201);
+    const budiExpData = await budiExpRes.json();
+    budiExpenseId = budiExpData.data.id;
+    expect(budiExpData.data.member_id).toBe(budiMemberId);
 
-    // Verify Budi's summary
-    const budiSummaryRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": budiSessionToken },
-    });
-    const budiSummaryData = await budiSummaryRes.json();
-    const budiPersonal = budiSummaryData.data.personal_summary;
-    expect(budiPersonal.total_spent).toBe(450000);
-    expect(budiPersonal.remaining_amount).toBe(50000);
-    expect(budiPersonal.used_percentage).toBe(90);
-    expect(budiPersonal.is_over_budget).toBe(false);
-
-    // Verify Ujang's summary remains isolated at 50,000
-    const ujangSummaryRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": ujangSessionToken },
-    });
-    const ujangSummaryData = await ujangSummaryRes.json();
-    const ujangPersonal = ujangSummaryData.data.personal_summary;
-    expect(ujangPersonal.total_spent).toBe(50000);
-    expect(ujangPersonal.remaining_amount).toBe(450000);
-  });
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // TEST 3: Another member's expenses do not affect current member's remaining allocation
-  // ───────────────────────────────────────────────────────────────────────────
-  it("3. Another member's expenses do not affect current member's remaining allocation", async () => {
-    // Siti records Rp200,000 in Kuliner & Minuman
+    // Siti logs personal expense
     const sitiExpRes = await fetch(`${API_BASE}/member/expenses`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-member-token": sitiSessionToken,
+        Authorization: `Bearer ${sitiSessionToken}`,
       },
       body: JSON.stringify({
-        budget_category_id: kulinerCatId,
-        amount: 200000,
-        expense_date: "2026-11-03",
-        description: "Makan Malam Siti",
+        budget_category_id: tiketCatId,
+        description: "Tiket Kereta Eksekutif",
+        amount: 450000,
+        expense_date: "2026-12-01",
       }),
     });
     expect(sitiExpRes.status).toBe(201);
-
-    // Siti: allocated 500,000, spent 200,000, remaining 300,000
-    const sitiSummaryRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": sitiSessionToken },
-    });
-    const sitiData = (await sitiSummaryRes.json()).data.personal_summary;
-    expect(sitiData.total_spent).toBe(200000);
-    expect(sitiData.remaining_amount).toBe(300000);
-    expect(sitiData.is_over_budget).toBe(false);
-
-    // Confirm Ujang is STILL 50,000 spent and 450,000 remaining
-    const ujangRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": ujangSessionToken },
-    });
-    const ujangData = (await ujangRes.json()).data.personal_summary;
-    expect(ujangData.total_spent).toBe(50000);
-    expect(ujangData.remaining_amount).toBe(450000);
-
-    // Confirm Budi is STILL 450,000 spent and 50,000 remaining
-    const budiRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": budiSessionToken },
-    });
-    const budiData = (await budiRes.json()).data.personal_summary;
-    expect(budiData.total_spent).toBe(450000);
-    expect(budiData.remaining_amount).toBe(50000);
+    const sitiExpData = await sitiExpRes.json();
+    sitiExpenseId = sitiExpData.data.id;
+    expect(sitiExpData.data.member_id).toBe(sitiMemberId);
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // TEST 4: Per-member over-budget status is calculated independently
-  // ───────────────────────────────────────────────────────────────────────────
-  it("4. Per-member over-budget status is calculated independently", async () => {
-    // Budi records an extra Rp100,000 (Budi total = 550,000 > 500,000)
-    const extraExpRes = await fetch(`${API_BASE}/member/expenses`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-member-token": budiSessionToken,
-      },
-      body: JSON.stringify({
-        budget_category_id: kulinerCatId,
-        amount: 100000,
-        expense_date: "2026-11-03",
-        description: "Camilan Mewah Budi (Over Budget)",
-      }),
-    });
-    expect(extraExpRes.status).toBe(201);
-
-    // Check Budi: over-budget = true
-    const budiRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": budiSessionToken },
-    });
-    const budiData = (await budiRes.json()).data.personal_summary;
-    expect(budiData.total_spent).toBe(550000);
-    expect(budiData.remaining_amount).toBe(-50000);
-    expect(budiData.is_over_budget).toBe(true);
-
-    // Check Ujang: unaffected, over-budget = false
-    const ujangRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": ujangSessionToken },
-    });
-    const ujangData = (await ujangRes.json()).data.personal_summary;
-    expect(ujangData.is_over_budget).toBe(false);
-    expect(ujangData.remaining_amount).toBe(450000);
-
-    // Check Siti: unaffected, over-budget = false
-    const sitiRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": sitiSessionToken },
-    });
-    const sitiData = (await sitiRes.json()).data.personal_summary;
-    expect(sitiData.is_over_budget).toBe(false);
-    expect(sitiData.remaining_amount).toBe(300000);
-  });
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // TEST 5: Aggregate trip spending remains correct (N x A reference capacity)
-  // ───────────────────────────────────────────────────────────────────────────
-  it("5. Aggregate trip spending remains correct and compares against N x A reference capacity", async () => {
-    // 4 active members (Admin + Ujang + Budi + Siti), reference Rp500,000 => combined capacity 2,000,000
-    // Total spent so far = 50,000 (Ujang) + 550,000 (Budi) + 200,000 (Siti) = 800,000
-    const catListRes = await fetch(`${API_BASE}/trips/${tripId}/budget-categories`, {
+  it("13. Perubahan pengeluaran tidak mengubah estimasi acuan trip", async () => {
+    const sumRes = await fetch(`${API_BASE}/trips/${groupTripId}/budget-summary`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
-    expect(catListRes.status).toBe(200);
-    const catListData = await catListRes.json();
-    const kulinerCat = catListData.data.find((c: any) => c.id === kulinerCatId);
-
-    expect(kulinerCat).toBeDefined();
-    expect(kulinerCat.allocated_amount).toBe(500000); // Per member reference
-    expect(kulinerCat.member_count).toBe(4);
-    expect(kulinerCat.total_reference_amount).toBe(2000000); // 4 x 500,000
-    expect(kulinerCat.total_spent).toBe(800000);
-    expect(kulinerCat.unassigned_spent).toBe(0);
-    expect(kulinerCat.members_spending.length).toBe(4);
-
-    // Check member breakdown within category
-    const ujangSpending = kulinerCat.members_spending.find((m: any) => m.member_id === ujangMemberId);
-    expect(ujangSpending.spent_amount).toBe(50000);
-    expect(ujangSpending.remaining_amount).toBe(450000);
-    expect(ujangSpending.is_over_budget).toBe(false);
-
-    const budiSpending = kulinerCat.members_spending.find((m: any) => m.member_id === budiMemberId);
-    expect(budiSpending.spent_amount).toBe(550000);
-    expect(budiSpending.remaining_amount).toBe(-50000);
-    expect(budiSpending.is_over_budget).toBe(true);
-
-    // Check GET /trips/:id/budget-summary
-    const summaryRes = await fetch(`${API_BASE}/trips/${tripId}/budget-summary`, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    expect(summaryRes.status).toBe(200);
-    const summaryData = await summaryRes.json();
-    const summary = summaryData.data.summary;
-
-    expect(summary.reference_budget_per_member).toBe(500000);
-    expect(summary.member_count).toBe(4);
-    expect(summary.total_reference_budget).toBe(2000000);
-    expect(summary.total_spent).toBe(800000);
-    expect(summary.remaining_reference).toBe(1200000);
-    expect(summary.over_budget_members_count).toBe(1);
-
-    // Ensure total spent (800,000) is NOT compared against 500,000 as though it were over-budget
-    expect(summary.is_over_reference).toBe(false); // 800,000 < 2,000,000
+    const sumJson = await sumRes.json();
+    // Estimation remains strictly 1.200.000 despite Budi & Siti's personal expenses
+    expect(sumJson.data.reference_budget_per_member).toBe(1200000);
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // TEST 6: Admin-created or unassigned expenses are handled separately and consistently
-  // ───────────────────────────────────────────────────────────────────────────
-  it("6. Admin-created or unassigned expenses are handled separately and consistently", async () => {
-    // Admin creates an expense with member_id = null (shared group expense)
-    const adminExpRes = await fetch(`${API_BASE}/trips/${tripId}/expenses`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${adminToken}`,
-      },
-      body: JSON.stringify({
-        budget_category_id: kulinerCatId,
-        amount: 150000,
-        expense_date: "2026-11-04",
-        description: "Air Mineral & Snack Rombongan (Admin / Bersama)",
-      }),
+  it("14. Member dapat melihat catatan miliknya sendiri", async () => {
+    const res = await fetch(`${API_BASE}/member/expenses`, {
+      headers: { Authorization: `Bearer ${budiSessionToken}` },
     });
-    expect(adminExpRes.status).toBe(201);
-    const adminExpData = await adminExpRes.json();
-    expect(adminExpData.data.member_id).toBeNull();
-    expect(adminExpData.data.member_name).toBeNull();
-
-    // Check budget categories
-    const catListRes = await fetch(`${API_BASE}/trips/${tripId}/budget-categories`, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    const catListData = await catListRes.json();
-    const kulinerCat = catListData.data.find((c: any) => c.id === kulinerCatId);
-
-    // Total spent increased by 150,000 => 800,000 + 150,000 = 950,000
-    expect(kulinerCat.total_spent).toBe(950000);
-    expect(kulinerCat.unassigned_spent).toBe(150000);
-
-    // Personal member spending is completely unaffected
-    const ujangRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": ujangSessionToken },
-    });
-    const ujangData = (await ujangRes.json()).data.personal_summary;
-    expect(ujangData.total_spent).toBe(50000); // Still 50,000
-
-    const budiRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": budiSessionToken },
-    });
-    const budiData = (await budiRes.json()).data.personal_summary;
-    expect(budiData.total_spent).toBe(550000); // Still 550,000
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.data.length).toBe(1);
+    expect(json.data[0].id).toBe(budiExpenseId);
+    expect(json.data[0].description).toBe("Gudeg Yu Djum");
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // TEST 7: Editing or deleting an expense recalculates the relevant member's summary
-  // ───────────────────────────────────────────────────────────────────────────
-  it("7. Editing or deleting an expense recalculates the relevant member's summary", async () => {
-    // List Budi's expenses to find the 100,000 extra expense
-    const budiExpensesRes = await fetch(`${API_BASE}/member/expenses`, {
-      headers: { "x-member-token": budiSessionToken },
+  it("15. Member tidak dapat membaca transaksi member lain", async () => {
+    // Siti requests her expenses - should only contain Siti's expense, not Budi's
+    const res = await fetch(`${API_BASE}/member/expenses`, {
+      headers: { Authorization: `Bearer ${sitiSessionToken}` },
     });
-    const budiExpenses = (await budiExpensesRes.json()).data;
-    const overExp = budiExpenses.find((e: any) => e.amount === 100000);
-    expect(overExp).toBeDefined();
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.data.length).toBe(1);
+    expect(json.data[0].id).toBe(sitiExpenseId);
+    expect(json.data.some((e: any) => e.id === budiExpenseId)).toBe(false);
+  });
 
-    // Edit the expense from 100,000 to 20,000 => Budi total becomes 470,000 (< 500,000)
-    const patchRes = await fetch(`${API_BASE}/member/expenses/${overExp.id}`, {
+  it("16. Member dapat mengubah dan menghapus catatan miliknya sendiri", async () => {
+    // Budi updates his own expense
+    const patchRes = await fetch(`${API_BASE}/member/expenses/${budiExpenseId}`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        "x-member-token": budiSessionToken,
+        Authorization: `Bearer ${budiSessionToken}`,
       },
       body: JSON.stringify({
-        amount: 20000,
-        description: "Camilan Murah Budi (Adjusted)",
+        description: "Gudeg Yu Djum + Krecek Tambahan",
+        amount: 110000,
       }),
     });
     expect(patchRes.status).toBe(200);
 
-    // Verify Budi is now NOT over budget
-    const budiResAfterEdit = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": budiSessionToken },
+    // Siti tries to update Budi's expense -> rejected with 403
+    const attackRes = await fetch(`${API_BASE}/member/expenses/${budiExpenseId}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${sitiSessionToken}`,
+      },
+      body: JSON.stringify({ amount: 999999 }),
     });
-    const budiDataAfterEdit = (await budiResAfterEdit.json()).data.personal_summary;
-    expect(budiDataAfterEdit.total_spent).toBe(470000);
-    expect(budiDataAfterEdit.remaining_amount).toBe(30000);
-    expect(budiDataAfterEdit.is_over_budget).toBe(false);
-
-    // Delete that 20,000 expense
-    const delRes = await fetch(`${API_BASE}/member/expenses/${overExp.id}`, {
-      method: "DELETE",
-      headers: { "x-member-token": budiSessionToken },
-    });
-    expect(delRes.status).toBe(200);
-
-    // Verify Budi's total spent is back to exactly 450,000
-    const budiResAfterDel = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": budiSessionToken },
-    });
-    const budiDataAfterDel = (await budiResAfterDel.json()).data.personal_summary;
-    expect(budiDataAfterDel.total_spent).toBe(450000);
-    expect(budiDataAfterDel.remaining_amount).toBe(50000);
-
-    // Admin category total spent should now be: 50,000 (Ujang) + 450,000 (Budi) + 200,000 (Siti) + 150,000 (unassigned) = 850,000
-    const catListRes = await fetch(`${API_BASE}/trips/${tripId}/budget-categories`, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    const kulinerCat = (await catListRes.json()).data.find((c: any) => c.id === kulinerCatId);
-    expect(kulinerCat.total_spent).toBe(850000);
-    expect(kulinerCat.over_budget_members_count).toBe(0);
+    expect(attackRes.status).toBe(403);
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // TEST 8: Zero allocation and trips without members do not cause invalid calculations
-  // ───────────────────────────────────────────────────────────────────────────
-  it("8. Zero allocation and trips without members do not cause invalid calculations", async () => {
-    // Create category with 0 allocation
-    const zeroCatRes = await fetch(`${API_BASE}/trips/${tripId}/budget-categories`, {
-      method: "POST",
+  it("17. Member tidak dapat mengubah kepemilikan transaksi melalui request body", async () => {
+    // Budi tries to set member_id to Siti in PATCH payload
+    const patchRes = await fetch(`${API_BASE}/member/expenses/${budiExpenseId}`, {
+      method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${adminToken}`,
+        Authorization: `Bearer ${budiSessionToken}`,
       },
       body: JSON.stringify({
-        name: "Biaya Darurat (Nol Acuan)",
-        allocated_amount: 0,
-        icon: "alert",
-        color: "#EF4444",
+        member_id: sitiMemberId,
       }),
     });
-    expect(zeroCatRes.status).toBe(201);
-    zeroCatId = (await zeroCatRes.json()).data.id;
+    expect(patchRes.status).toBe(200);
 
-    // Member Ujang records 25,000 in zero allocation category
-    const zeroExpRes = await fetch(`${API_BASE}/member/expenses`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-member-token": ujangSessionToken,
-      },
-      body: JSON.stringify({
-        budget_category_id: zeroCatId,
-        amount: 25000,
-        expense_date: "2026-11-04",
-        description: "Obat pusing Ujang",
-      }),
-    });
-    expect(zeroExpRes.status).toBe(201);
-
-    // Check Ujang's personal summary: used_percentage shouldn't be NaN/infinite crash
-    const ujangRes = await fetch(`${API_BASE}/member/budget-summary`, {
-      headers: { "x-member-token": ujangSessionToken },
-    });
-    const ujangData = (await ujangRes.json()).data;
-    const emergencyCat = ujangData.categories.find((c: any) => c.id === zeroCatId);
-    expect(emergencyCat).toBeDefined();
-    expect(emergencyCat.spent_amount).toBe(25000);
-    expect(emergencyCat.remaining_amount).toBe(-25000);
-    expect(emergencyCat.is_over_budget).toBe(true);
-    expect(typeof emergencyCat.used_percentage).toBe("number");
-    expect(isNaN(emergencyCat.used_percentage)).toBe(false);
-
-    // Create a Solo Trip with 0 extra members
-    const soloRes = await fetch(`${API_BASE}/trips`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${adminToken}`,
-      },
-      body: JSON.stringify({
-        trip_name: `Solo Trip Zero Members ${timestamp}`,
-        destination: "Yogyakarta",
-        trip_type: "solo",
-        start_date: "2026-12-01",
-        end_date: "2026-12-05",
-      }),
-    });
-    expect(soloRes.status).toBe(201);
-    soloTripId = (await soloRes.json()).data.id;
-
-    // Create category on solo trip
-    const soloCatRes = await fetch(`${API_BASE}/trips/${soloTripId}/budget-categories`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${adminToken}`,
-      },
-      body: JSON.stringify({
-        name: "Transportasi Solo",
-        allocated_amount: 300000,
-      }),
-    });
-    expect(soloCatRes.status).toBe(201);
-
-    // Fetch budget summary for solo trip
-    const soloSummaryRes = await fetch(`${API_BASE}/trips/${soloTripId}/budget-summary`, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    expect(soloSummaryRes.status).toBe(200);
-    const soloSummaryData = (await soloSummaryRes.json()).data.summary;
-    // When solo trip, default multiplier is 1
-    expect(soloSummaryData.total_reference_budget).toBe(300000);
-    expect(soloSummaryData.total_spent).toBe(0);
-    expect(isNaN(soloSummaryData.used_percentage)).toBe(false);
+    // Verify in DB that member_id is STILL budiMemberId
+    const [row] = await sql`SELECT member_id FROM expenses WHERE id = ${budiExpenseId}`;
+    expect(row.member_id).toBe(budiMemberId);
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // TEST 9: Existing category CRUD and expense CRUD behavior remains functional
-  // ───────────────────────────────────────────────────────────────────────────
-  it("9. Existing category CRUD and expense CRUD behavior remains functional", async () => {
-    // Create new category "Akomodasi Hotel"
-    const createCatRes = await fetch(`${API_BASE}/trips/${tripId}/budget-categories`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${adminToken}`,
-      },
-      body: JSON.stringify({
-        name: "Akomodasi Hotel",
-        allocated_amount: 1000000,
-        icon: "hotel",
-        color: "#3B82F6",
-      }),
+  it("18. Admin tidak dapat melihat catatan pengeluaran pribadi anggota lain", async () => {
+    // Admin calls GET /trips/:id/expenses
+    const adminExpRes = await fetch(`${API_BASE}/trips/${groupTripId}/expenses`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
     });
-    expect(createCatRes.status).toBe(201);
-    const catId = (await createCatRes.json()).data.id;
+    expect(adminExpRes.status).toBe(200);
+    const adminExpJson = await adminExpRes.json();
 
-    // Update category
-    const updateCatRes = await fetch(`${API_BASE}/trips/${tripId}/budget-categories/${catId}`, {
+    // Admin should see 0 expenses because Admin hasn't recorded personal expenses yet
+    expect(adminExpJson.data.length).toBe(0);
+    expect(adminExpJson.data.some((e: any) => e.id === budiExpenseId)).toBe(false);
+    expect(adminExpJson.data.some((e: any) => e.id === sitiExpenseId)).toBe(false);
+
+    // Admin cannot view Budi's expense by direct ID URL -> 404
+    const directGetRes = await fetch(`${API_BASE}/trips/${groupTripId}/expenses/${budiExpenseId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(directGetRes.status).toBe(404);
+
+    // Admin cannot edit Budi's personal expense -> 403
+    const adminPatchBudiRes = await fetch(`${API_BASE}/trips/${groupTripId}/expenses/${budiExpenseId}`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${adminToken}`,
       },
-      body: JSON.stringify({
-        name: "Akomodasi & Villa",
-        allocated_amount: 1200000,
-      }),
+      body: JSON.stringify({ amount: 1000 }),
     });
-    expect(updateCatRes.status).toBe(200);
-    const updatedData = (await updateCatRes.json()).data;
-    expect(updatedData.name).toBe("Akomodasi & Villa");
-    expect(updatedData.allocated_amount).toBe(1200000);
+    expect(adminPatchBudiRes.status).toBe(403);
 
-    // Admin creates expense with member assignment (assigning to Siti)
-    const adminExpForSitiRes = await fetch(`${API_BASE}/trips/${tripId}/expenses`, {
+    // Admin can record personal expense for himself
+    const adminCreateRes = await fetch(`${API_BASE}/trips/${groupTripId}/expenses`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${adminToken}`,
       },
       body: JSON.stringify({
-        budget_category_id: catId,
-        member_id: sitiMemberId,
-        amount: 250000,
-        expense_date: "2026-11-02",
-        description: "Uang muka kamar Siti dibayar Admin",
+        budget_category_id: kulinerCatId,
+        description: "Makan Malam Admin Bakmi Jowo",
+        amount: 45000,
+        expense_date: "2026-12-02",
       }),
     });
-    expect(adminExpForSitiRes.status).toBe(201);
-    const expData = (await adminExpForSitiRes.json()).data;
-    expect(expData.member_id).toBe(sitiMemberId);
-    expect(expData.member_name).toBe("Siti");
+    expect(adminCreateRes.status).toBe(201);
+    const adminCreatedJson = await adminCreateRes.json();
+    adminExpenseId = adminCreatedJson.data.id;
 
-    // Cannot delete category that has expenses
-    const deleteProtectedRes = await fetch(`${API_BASE}/trips/${tripId}/budget-categories/${catId}`, {
-      method: "DELETE",
+    // Admin now sees only his own 1 expense
+    const adminExpRes2 = await fetch(`${API_BASE}/trips/${groupTripId}/expenses`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
-    expect(deleteProtectedRes.status).toBe(400);
+    const adminExpJson2 = await adminExpRes2.json();
+    expect(adminExpJson2.data.length).toBe(1);
+    expect(adminExpJson2.data[0].id).toBe(adminExpenseId);
+  });
 
-    // Admin deletes the expense
-    const delExpRes = await fetch(`${API_BASE}/trips/${tripId}/expenses/${expData.id}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    expect(delExpRes.status).toBe(200);
+  it("19. Transaksi lama dengan member_id = null tidak hilang", async () => {
+    // Insert a historical legacy expense with member_id = null
+    const [legacy] = await sql`
+      INSERT INTO expenses (trip_id, budget_category_id, member_id, description, amount, expense_date)
+      VALUES (${groupTripId}, ${kulinerCatId}, NULL, 'Legacy Shared Expense 2025', 250000, '2025-01-01')
+      RETURNING id, member_id, amount
+    `;
+    expect(legacy.id).toBeDefined();
+    expect(legacy.member_id).toBeNull();
 
-    // Now deleting the empty category succeeds
-    const deleteSuccessRes = await fetch(`${API_BASE}/trips/${tripId}/budget-categories/${catId}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    expect(deleteSuccessRes.status).toBe(200);
+    // Verify it still exists in the database
+    const [verify] = await sql`SELECT id, member_id, amount FROM expenses WHERE id = ${legacy.id}`;
+    expect(verify).toBeDefined();
+    expect(verify.member_id).toBeNull();
+    expect(Number(verify.amount)).toBe(250000);
+
+    // Clean up test legacy expense
+    await sql`DELETE FROM expenses WHERE id = ${legacy.id}`;
   });
 });

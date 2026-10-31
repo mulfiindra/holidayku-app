@@ -5,8 +5,6 @@ import Link from "next/link";
 import {
   Wallet,
   Receipt,
-  TrendingDown,
-  TrendingUp,
   Plus,
   Edit2,
   Trash2,
@@ -21,12 +19,7 @@ import {
   MapPin,
   PlusCircle,
   AlertTriangle,
-  ArrowUpRight,
-  Filter,
-  CheckCircle2,
-  PieChart,
   Tag,
-  DollarSign,
 } from "lucide-react";
 import type { Trip } from "@/lib/trips";
 import type { BudgetCategory, Expense, BudgetSummary } from "@/lib/budget";
@@ -56,13 +49,9 @@ export default function BudgetPage() {
   const [categories, setCategories] = useState<BudgetCategory[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(false);
-  const [dataError, setDataError] = useState<string | null>(null);
 
   // Filter state for expenses log
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("all");
-  const [selectedMemberFilter, setSelectedMemberFilter] = useState<string>("all");
-  const [expandedCategoryMembers, setExpandedCategoryMembers] = useState<Record<string, boolean>>({});
-  const [showMembersOverview, setShowMembersOverview] = useState(false);
 
   // ── Category Modal (Add / Edit) ──
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
@@ -85,7 +74,6 @@ export default function BudgetPage() {
   const [expCategoryId, setExpCategoryId] = useState("");
   const [expAmount, setExpAmount] = useState("");
   const [expDate, setExpDate] = useState("");
-  const [expMemberId, setExpMemberId] = useState<string>("");
   const [expFormError, setExpFormError] = useState<string | null>(null);
   const [isSubmittingExp, setIsSubmittingExp] = useState(false);
 
@@ -168,7 +156,6 @@ export default function BudgetPage() {
   const fetchTripBudgetData = async (tripId: string) => {
     if (!tripId) return;
     setIsLoadingData(true);
-    setDataError(null);
 
     try {
       // Parallel fetch for speed & consistency
@@ -201,11 +188,14 @@ export default function BudgetPage() {
       }
 
       if (!sumRes.ok || !catRes.ok || !expRes.ok) {
-        setDataError(sumData.message || catData.message || expData.message || "Gagal memuat data anggaran.");
+        showToast({
+          message: sumData.message || catData.message || expData.message || "Gagal memuat data anggaran.",
+          type: "error",
+        });
       }
     } catch (err) {
       console.error("[Fetch Budget Data Error]", err);
-      setDataError("Tidak dapat terhubung ke server backend.");
+      showToast({ message: "Tidak dapat terhubung ke server backend.", type: "error" });
     } finally {
       setIsLoadingData(false);
     }
@@ -215,21 +205,15 @@ export default function BudgetPage() {
     if (selectedTripId) {
       fetchTripBudgetData(selectedTripId);
       setSelectedCategoryFilter("all");
-      setSelectedMemberFilter("all");
     }
   }, [selectedTripId]);
 
-  // Filtered expenses based on category and member filter
+  // Filtered personal expenses based on category filter
   const filteredExpenses = useMemo(() => {
     return expenses.filter((e) => {
-      const matchCat =
-        selectedCategoryFilter === "all" || e.budget_category_id === selectedCategoryFilter;
-      const matchMem =
-        selectedMemberFilter === "all" ||
-        (selectedMemberFilter === "unassigned" ? !e.member_id : e.member_id === selectedMemberFilter);
-      return matchCat && matchMem;
+      return selectedCategoryFilter === "all" || e.budget_category_id === selectedCategoryFilter;
     });
-  }, [expenses, selectedCategoryFilter, selectedMemberFilter]);
+  }, [expenses, selectedCategoryFilter]);
 
   // ── Open Category Modal ──
   const handleOpenAddCategory = () => {
@@ -360,9 +344,6 @@ export default function BudgetPage() {
     return categories.reduce((sum, c) => sum + Number(c.allocated_amount || 0), 0);
   }, [categories]);
 
-  const activeMemberCount = summary?.active_member_count || (selectedTrip?.trip_type === "solo" ? 1 : 1);
-  const totalGroupReference = totalAllocPerMember * activeMemberCount;
-
   // ── Delete Category ──
   const handleDeleteCategory = async () => {
     if (!selectedTrip || !catToDelete) return;
@@ -401,7 +382,6 @@ export default function BudgetPage() {
     setExpDescription("");
     setExpCategoryId(presetCategoryId || (categories[0]?.id || ""));
     setExpAmount("");
-    setExpMemberId("");
 
     // Default to today or trip start date
     const today = new Date().toISOString().split("T")[0];
@@ -418,7 +398,6 @@ export default function BudgetPage() {
     setExpCategoryId(exp.budget_category_id);
     setExpAmount(String(exp.amount));
     setExpDate(exp.expense_date ? String(exp.expense_date).split("T")[0] : "");
-    setExpMemberId(exp.member_id || "");
     setExpFormError(null);
     setIsExpModalOpen(true);
   };
@@ -466,7 +445,6 @@ export default function BudgetPage() {
               budget_category_id: expCategoryId,
               amount: parsedAmount,
               expense_date: expDate,
-              member_id: expMemberId ? expMemberId : null,
             }),
           }
         );
@@ -475,7 +453,7 @@ export default function BudgetPage() {
           setExpFormError(data.message || "Gagal memperbarui pengeluaran.");
           showToast({ message: data.message || "Gagal memperbarui pengeluaran.", type: "error" });
         } else {
-          showToast({ message: "Pengeluaran berhasil diperbarui.", type: "success" });
+          showToast({ message: "Pengeluaran pribadi berhasil diperbarui.", type: "success" });
           setIsExpModalOpen(false);
           await fetchTripBudgetData(selectedTrip.id);
         }
@@ -491,7 +469,6 @@ export default function BudgetPage() {
               budget_category_id: expCategoryId,
               amount: parsedAmount,
               expense_date: expDate,
-              member_id: expMemberId ? expMemberId : null,
             }),
           }
         );
@@ -500,7 +477,7 @@ export default function BudgetPage() {
           setExpFormError(data.message || "Gagal mencatat pengeluaran.");
           showToast({ message: data.message || "Gagal mencatat pengeluaran.", type: "error" });
         } else {
-          showToast({ message: "Pengeluaran berhasil dicatat.", type: "success" });
+          showToast({ message: "Pengeluaran pribadi berhasil dicatat.", type: "success" });
           setIsExpModalOpen(false);
           await fetchTripBudgetData(selectedTrip.id);
         }
@@ -694,7 +671,7 @@ export default function BudgetPage() {
       {selectedTrip && (
         <div className="space-y-6">
           {/* ── SUMMARY STAT CARDS ───────────────────────────────────────── */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* 1. Estimasi Acuan per Orang */}
             <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-3">
@@ -711,39 +688,7 @@ export default function BudgetPage() {
               </p>
             </div>
 
-            {/* 2. Estimasi Total Rombongan */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Estimasi Total Grup</span>
-                <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100">
-                  <Users size={18} />
-                </div>
-              </div>
-              <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
-                {isLoadingData ? "..." : formatIDR(totalGroupReference)}
-              </p>
-              <p className="text-[11px] text-[#6B7280] mt-1.5 flex items-center gap-1">
-                <span>Untuk {activeMemberCount} anggota terdaftar</span>
-              </p>
-            </div>
-
-            {/* 3. Total Catatan Pengeluaran */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Total Catatan Pengeluaran</span>
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
-                  <Receipt size={18} />
-                </div>
-              </div>
-              <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
-                {isLoadingData ? "..." : formatIDR(summary?.total_spent || 0)}
-              </p>
-              <p className="text-[11px] text-[#6B7280] mt-1.5 flex items-center gap-1">
-                <span>{expenses.length} transaksi pribadi & umum dicatat</span>
-              </p>
-            </div>
-
-            {/* 4. Status Acuan */}
+            {/* 2. Status Acuan */}
             <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-semibold text-[#6B7280]">Status Acuan Trip</span>
@@ -918,7 +863,7 @@ export default function BudgetPage() {
                       <p className="leading-relaxed">
                         {selectedTrip.budget_notes || summary?.budget_notes || (
                           <span className="italic text-gray-400">
-                            Belum ada pesan saran di bawah total (klik edit untuk menambahkan pesan seperti: "Bawa Rp1-1,5 jt biar santai, jangan pas-pasan.")
+                            Belum ada pesan saran di bawah total (klik edit untuk menambahkan pesan seperti: &ldquo;Bawa Rp1-1,5 jt biar santai, jangan pas-pasan.&rdquo;)
                           </span>
                         )}
                       </p>
@@ -939,19 +884,19 @@ export default function BudgetPage() {
             )}
           </div>
 
-          {/* ── SECTION 2: DAFTAR PENGELUARAN (EXPENSES LOG) ─────────────── */}
+          {/* ── SECTION 2: DAFTAR PENGELUARAN PRIBADI ─────────────── */}
           <div className="space-y-4 pt-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <h2 className="text-base sm:text-lg font-bold text-[#1F2937] flex items-center gap-2">
                   <Receipt size={20} className="text-[#F97316]" />
-                  <span>Daftar Transaksi Pengeluaran</span>
+                  <span>Catatan Pengeluaran Pribadi</span>
                   <span className="text-xs font-semibold px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full">
                     {expenses.length}
                   </span>
                 </h2>
                 <p className="text-xs text-[#6B7280]">
-                  Riwayat transaksi dan bukti pengeluaran aktual perjalanan.
+                  Catatan pengeluaran pribadimu selama perjalanan (dokumentasi mandiri).
                 </p>
               </div>
 
@@ -975,29 +920,6 @@ export default function BudgetPage() {
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
                   />
                 </div>
-
-                {/* Member Filter Combobox */}
-                {summary?.members_summary && summary.members_summary.length > 0 && (
-                  <div className="relative min-w-[160px]">
-                    <select
-                      value={selectedMemberFilter}
-                      onChange={(e) => setSelectedMemberFilter(e.target.value)}
-                      className="w-full appearance-none pl-3 pr-8 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#374151] focus:outline-none focus:border-[#F97316] transition-colors cursor-pointer"
-                    >
-                      <option value="all">Semua Anggota</option>
-                      <option value="unassigned">Umum / Admin (Bersama)</option>
-                      {summary.members_summary.map((m) => (
-                        <option key={m.member_id} value={m.member_id}>
-                          {m.member_name} ({m.member_code})
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={14}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
-                    />
-                  </div>
-                )}
 
                 <button
                   type="button"
@@ -1029,11 +951,11 @@ export default function BudgetPage() {
                 <p className="text-xs text-[#6B7280] mb-4 max-w-sm mx-auto leading-relaxed">
                   {categories.length === 0
                     ? "Tambahkan kategori anggaran terlebih dahulu sebelum mencatat transaksi pengeluaran."
-                    : selectedCategoryFilter !== "all" || selectedMemberFilter !== "all"
-                    ? "Tidak ada transaksi pengeluaran yang sesuai dengan filter yang dipilih."
-                    : "Mulai catat transaksi pengeluaran seperti tiket, hotel, atau makanan untuk memantau sisa anggaran."}
+                    : selectedCategoryFilter !== "all"
+                    ? "Tidak ada transaksi pengeluaran yang sesuai dengan kategori yang dipilih."
+                    : "Mulai catat transaksi pengeluaran pribadimu selama perjalanan seperti tiket, hotel, atau makanan."}
                 </p>
-                {categories.length > 0 && selectedCategoryFilter === "all" && selectedMemberFilter === "all" && (
+                {categories.length > 0 && selectedCategoryFilter === "all" && (
                   <button
                     type="button"
                     onClick={() => handleOpenAddExpense()}
@@ -1054,7 +976,6 @@ export default function BudgetPage() {
                         <th className="py-3 px-4">Tanggal</th>
                         <th className="py-3 px-4">Deskripsi</th>
                         <th className="py-3 px-4">Kategori</th>
-                        <th className="py-3 px-4">Untuk Anggota</th>
                         <th className="py-3 px-4 text-right">Nominal</th>
                         <th className="py-3 px-4 text-right">Aksi</th>
                       </tr>
@@ -1078,19 +999,6 @@ export default function BudgetPage() {
                               <Tag size={10} />
                               <span>{exp.category_name || "Kategori"}</span>
                             </span>
-                          </td>
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            {exp.member_name ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-                                <Users size={11} />
-                                <span>{exp.member_name}</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200">
-                                <User size={11} />
-                                <span>Umum / Admin</span>
-                              </span>
-                            )}
                           </td>
                           <td className="py-3 px-4 text-right font-bold text-[#1F2937] whitespace-nowrap">
                             {formatIDR(Number(exp.amount))}
@@ -1255,7 +1163,7 @@ export default function BudgetPage() {
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
                 <Receipt size={18} className="text-[#F97316]" />
-                <span>{editingExpense ? "Edit Pengeluaran" : "Catat Pengeluaran Baru"}</span>
+                <span>{editingExpense ? "Edit Pengeluaran Pribadi" : "Catat Pengeluaran Pribadi"}</span>
               </h3>
               <button
                 type="button"
@@ -1316,34 +1224,6 @@ export default function BudgetPage() {
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
                   />
                 </div>
-              </div>
-
-              {/* Member Assignment (Optional) */}
-              <div>
-                <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Untuk Anggota <span className="text-gray-400 font-normal">(Opsional)</span>
-                </label>
-                <div className="relative">
-                  <select
-                    value={expMemberId}
-                    onChange={(e) => setExpMemberId(e.target.value)}
-                    className="w-full appearance-none pl-3.5 pr-10 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all cursor-pointer"
-                  >
-                    <option value="">Umum / Admin (Pengeluaran Bersama)</option>
-                    {summary?.members_summary?.map((m) => (
-                      <option key={m.member_id} value={m.member_id}>
-                        {m.member_name} ({m.member_code})
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    size={16}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
-                  />
-                </div>
-                <p className="text-[11px] text-[#6B7280] mt-1">
-                  Pilih anggota jika pengeluaran ini merupakan pengeluaran pribadi anggota tersebut.
-                </p>
               </div>
 
               {/* Amount */}
@@ -1421,7 +1301,7 @@ export default function BudgetPage() {
               <h3 className="text-base font-bold text-[#1F2937]">Hapus Kategori Anggaran?</h3>
               <p className="text-xs text-[#6B7280] mt-1.5">
                 Apakah Anda yakin ingin menghapus kategori{" "}
-                <span className="font-bold text-[#1F2937]">"{catToDelete.name}"</span>?
+                <span className="font-bold text-[#1F2937]">&ldquo;{catToDelete.name}&rdquo;</span>?
               </p>
               <p className="text-[11px] text-amber-700 bg-amber-50 rounded-lg p-2 mt-2.5 border border-amber-200">
                 Catatan: Kategori yang masih memiliki transaksi pengeluaran tidak dapat dihapus demi menjaga integritas data.
@@ -1469,7 +1349,7 @@ export default function BudgetPage() {
               <h3 className="text-base font-bold text-[#1F2937]">Hapus Pengeluaran?</h3>
               <p className="text-xs text-[#6B7280] mt-1.5">
                 Hapus transaksi{" "}
-                <span className="font-bold text-[#1F2937]">"{expToDelete.description}"</span> senilai{" "}
+                <span className="font-bold text-[#1F2937]">&ldquo;{expToDelete.description}&rdquo;</span> senilai{" "}
                 <span className="font-bold text-[#1F2937]">{formatIDR(Number(expToDelete.amount))}</span>?
               </p>
               <p className="text-[11px] text-[#6B7280] mt-1">

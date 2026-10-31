@@ -430,7 +430,6 @@ function MemberTripContent() {
     (sum, item) => sum + (Number(item.allocated_amount) || 0),
     0
   );
-  const totalPersonalSpent = expenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
   return (
     <div className="min-h-screen bg-[#FDFBF9] text-[#1F2937] pb-16">
@@ -1085,35 +1084,23 @@ function MemberTripContent() {
         {activeTab === "expenses" && (
           <div className="space-y-6">
             {/* Personal Summary Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-1">
                 <span className="text-xs text-[#6B7280] font-medium block">
-                  Total Catatan Pengeluaranmu
-                </span>
-                <span className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight block">
-                  {formatRupiah(totalPersonalSpent)}
-                </span>
-                <span className="text-[11px] text-gray-500 block">
-                  {expenses.length} transaksi pribadi tercatat
-                </span>
-              </div>
-
-              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-1">
-                <span className="text-xs text-[#6B7280] font-medium block">
-                  Acuan Patungan Trip
+                  Estimasi Acuan per Orang
                 </span>
                 <span className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight block">
                   {formatRupiah(totalEstimasiAcuan)}
                 </span>
                 <span className="text-[11px] text-gray-500 block">
-                  Estimasi acuan per orang ({budget_categories.length} pos)
+                  Acuan patungan ({budget_categories.length} pos biaya)
                 </span>
               </div>
 
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-[#6B7280] block">
-                    Sifat Catatan
+                    Status Acuan Trip
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     Mandiri
@@ -1123,7 +1110,7 @@ function MemberTripContent() {
                   Catatan Pribadi Member
                 </span>
                 <span className="text-[11px] text-gray-500 block leading-tight">
-                  Khusus catatanmu sendiri, tidak mempengaruhi kalkulasi acuan grup.
+                  Khusus catatanmu sendiri, tidak memengaruhi estimasi acuan grup.
                 </span>
               </div>
             </div>
