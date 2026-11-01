@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useToast } from "@/context/ToastContext";
+import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
 
 export default function CreateTripPage() {
   const router = useRouter();
@@ -268,27 +269,21 @@ export default function CreateTripPage() {
             >
               Destinasi Utama <span className="text-red-500">*</span>
             </label>
-            <div className="relative">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none">
-                <MapPin size={16} />
-              </div>
-              <input
-                id="destination"
-                type="text"
-                disabled={isSubmitting}
-                value={destination}
-                onChange={(e) => {
-                  setDestination(e.target.value);
-                  if (fieldErrors.destination) {
-                    setFieldErrors((prev) => ({ ...prev, destination: undefined }));
-                  }
-                }}
-                placeholder="Contoh: Bali, Indonesia"
-                className={`w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border ${
-                  fieldErrors.destination ? "border-red-400 focus:border-red-500" : "border-[#E5E7EB] focus:border-[#F97316]"
-                } rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none transition-colors disabled:bg-gray-50 disabled:cursor-not-allowed`}
-              />
-            </div>
+            <LocationAutocomplete
+              id="destination"
+              value={destination}
+              onChange={(val) => {
+                setDestination(val);
+                if (fieldErrors.destination) {
+                  setFieldErrors((prev) => ({ ...prev, destination: undefined }));
+                }
+              }}
+              selectField="displayName"
+              disabled={isSubmitting}
+              required
+              hasError={!!fieldErrors.destination}
+              placeholder="Contoh: Bali, Indonesia"
+            />
             {fieldErrors.destination && (
               <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
                 <AlertCircle size={12} />

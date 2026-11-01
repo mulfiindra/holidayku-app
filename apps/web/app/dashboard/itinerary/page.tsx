@@ -25,6 +25,7 @@ import {
 import type { Trip } from "@/lib/trips";
 import type { Itinerary } from "@/lib/itineraries";
 import { useToast } from "@/context/ToastContext";
+import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
 
 export default function ItineraryPage() {
   const { showToast } = useToast();
@@ -871,17 +872,12 @@ export default function ItineraryPage() {
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
                   Lokasi Destinasi <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
                 </label>
-                <div className="relative">
-                  <MapPin size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
-                  <input
-                    type="text"
-                    value={formLocation}
-                    onChange={(e) => setFormLocation(e.target.value)}
-                    placeholder="Contoh: Seminyak, Bali atau Pantai Kuta"
-                    maxLength={255}
-                    className="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none focus:border-[#F97316] transition-colors"
-                  />
-                </div>
+                <LocationAutocomplete
+                  value={formLocation}
+                  onChange={setFormLocation}
+                  placeholder="Contoh: Seminyak, Bali atau Pantai Kuta"
+                  maxLength={255}
+                />
               </div>
 
               {/* Description Input */}

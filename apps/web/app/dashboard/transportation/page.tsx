@@ -32,6 +32,7 @@ import {
 import type { Trip } from "@/lib/trips";
 import type { Transportation } from "@/lib/transportations";
 import { useToast } from "@/context/ToastContext";
+import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
 
 const TRANSPORT_TYPES = [
   { key: "all", label: "Semua Moda", icon: Navigation },
@@ -847,13 +848,11 @@ export default function TransportationPage() {
                     Lokasi Keberangkatan (Asal){" "}
                     <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
                   </label>
-                  <input
-                    type="text"
+                  <LocationAutocomplete
                     value={formDeparture}
-                    onChange={(e) => setFormDeparture(e.target.value)}
+                    onChange={setFormDeparture}
                     placeholder="Contoh: Jakarta (CGK) / Gambir"
                     maxLength={255}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none focus:border-[#F97316] transition-colors"
                   />
                 </div>
 
@@ -862,13 +861,11 @@ export default function TransportationPage() {
                     Lokasi Kedatangan (Tujuan){" "}
                     <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
                   </label>
-                  <input
-                    type="text"
+                  <LocationAutocomplete
                     value={formDestination}
-                    onChange={(e) => setFormDestination(e.target.value)}
+                    onChange={setFormDestination}
                     placeholder="Contoh: Bali (DPS) / Tugu"
                     maxLength={255}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none focus:border-[#F97316] transition-colors"
                   />
                 </div>
               </div>

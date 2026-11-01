@@ -32,6 +32,7 @@ import {
 import type { Trip } from "@/lib/trips";
 import type { TripMember } from "@/lib/members";
 import { useToast } from "@/context/ToastContext";
+import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
 
 export default function ManageTripsPage() {
   const { showToast } = useToast();
@@ -1028,13 +1029,13 @@ export default function ManageTripsPage() {
                 <label className="block font-semibold text-[#374151] mb-1">
                   Destinasi Utama <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="text"
-                  required
-                  disabled={isEditing}
+                <LocationAutocomplete
                   value={editDestination}
-                  onChange={(e) => setEditDestination(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316]"
+                  onChange={setEditDestination}
+                  selectField="displayName"
+                  disabled={isEditing}
+                  required
+                  placeholder="Contoh: Bali, Indonesia"
                 />
               </div>
 
