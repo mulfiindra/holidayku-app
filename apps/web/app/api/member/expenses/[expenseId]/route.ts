@@ -9,20 +9,24 @@ export async function PATCH(
   try {
     const { expenseId } = await params;
     const cookieStore = await cookies();
-    const cookieToken = cookieStore.get("holidayku_member_session")?.value;
+    const memberCookie = cookieStore.get("holidayku_member_session")?.value;
+    const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || cookieToken;
+
+    const body = await req.json();
+    const searchParams = req.nextUrl.searchParams;
+    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || body.trip_id || body.tripId || req.headers.get("x-trip-id") || undefined;
+    const token = bearerToken || (tripId && adminCookie ? adminCookie : (memberCookie || adminCookie));
 
     if (!token) {
       return NextResponse.json(
-        { status: "error", message: "Sesi member tidak valid atau telah berakhir." },
+        { status: "error", message: "Sesi tidak valid atau telah berakhir." },
         { status: 401 }
       );
     }
 
-    const body = await req.json();
-    const result = await updateMemberExpenseWithApi(token, expenseId, body);
+    const result = await updateMemberExpenseWithApi(token, expenseId, body, tripId);
 
     if (!result.success) {
       return NextResponse.json(
@@ -52,19 +56,23 @@ export async function DELETE(
   try {
     const { expenseId } = await params;
     const cookieStore = await cookies();
-    const cookieToken = cookieStore.get("holidayku_member_session")?.value;
+    const memberCookie = cookieStore.get("holidayku_member_session")?.value;
+    const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || cookieToken;
+
+    const searchParams = req.nextUrl.searchParams;
+    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || req.headers.get("x-trip-id") || undefined;
+    const token = bearerToken || (tripId && adminCookie ? adminCookie : (memberCookie || adminCookie));
 
     if (!token) {
       return NextResponse.json(
-        { status: "error", message: "Sesi member tidak valid atau telah berakhir." },
+        { status: "error", message: "Sesi tidak valid atau telah berakhir." },
         { status: 401 }
       );
     }
 
-    const result = await deleteMemberExpenseWithApi(token, expenseId);
+    const result = await deleteMemberExpenseWithApi(token, expenseId, tripId);
 
     if (!result.success) {
       return NextResponse.json(

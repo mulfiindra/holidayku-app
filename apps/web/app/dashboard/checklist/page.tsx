@@ -49,7 +49,6 @@ export default function ChecklistPage() {
   const [selectedTripId, setSelectedTripId] = useState<string>("");
   const [isLoadingTrips, setIsLoadingTrips] = useState(true);
   const [tripsError, setTripsError] = useState<string | null>(null);
-  const [adminMemberCode, setAdminMemberCode] = useState<string | null>(null);
 
   // Master checklist items state
   const [checklists, setChecklists] = useState<ChecklistItem[]>([]);
@@ -157,30 +156,9 @@ export default function ChecklistPage() {
     }
   };
 
-  // 3. Fetch trip details to retrieve Admin's member code for direct personal checklist access
-  const fetchTripDetails = async (tripId: string) => {
-    try {
-      const res = await fetch(`/api/trips/${encodeURIComponent(tripId)}`, {
-        headers: { "Cache-Control": "no-cache" },
-      });
-      const data = await res.json();
-      if (res.ok && data.status === "success" && data.data?.members) {
-        const adminM = data.data.members.find((m: any) => m.role === "admin");
-        if (adminM?.member_code) {
-          setAdminMemberCode(adminM.member_code);
-        } else {
-          setAdminMemberCode(null);
-        }
-      }
-    } catch (err) {
-      console.error("[Fetch Trip Detail Error]", err);
-    }
-  };
-
   useEffect(() => {
     if (selectedTripId) {
       fetchChecklists(selectedTripId);
-      fetchTripDetails(selectedTripId);
       setSearchQuery("");
     }
   }, [selectedTripId]);
@@ -364,17 +342,15 @@ export default function ChecklistPage() {
 
         {selectedTrip && (
           <div className="flex flex-wrap items-center gap-2.5">
-            {adminMemberCode && (
-              <Link
-                href={`/member-trip/${encodeURIComponent(adminMemberCode)}?tab=checklists`}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#EA580C] border border-orange-200 text-xs sm:text-sm font-semibold transition-all shadow-2xs"
-                title="Buka checklist pribadi Anda sebagai peserta trip ini"
-              >
-                <CheckSquare size={15} />
-                <span>Checklist Pribadi Saya</span>
-                <ExternalLink size={13} className="opacity-70" />
-              </Link>
-            )}
+            <Link
+              href={`/member-trip/${encodeURIComponent(selectedTrip.id)}?tab=checklists`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#EA580C] border border-orange-200 text-xs sm:text-sm font-semibold transition-all shadow-2xs"
+              title="Buka checklist pribadi Anda sebagai peserta trip ini"
+            >
+              <CheckSquare size={15} />
+              <span>Checklist Pribadi Saya</span>
+              <ExternalLink size={13} className="opacity-70" />
+            </Link>
 
             <button
               type="button"
@@ -515,10 +491,10 @@ export default function ChecklistPage() {
                 </div>
               </div>
 
-              {adminMemberCode && (
+              {selectedTrip && (
                 <div className="shrink-0 flex items-center gap-2">
                   <Link
-                    href={`/member-trip/${encodeURIComponent(adminMemberCode)}?tab=checklists`}
+                    href={`/member-trip/${encodeURIComponent(selectedTrip.id)}?tab=checklists`}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-orange-50 border border-orange-300 text-[#EA580C] text-xs font-bold shadow-2xs transition-all"
                   >
                     <span>Buka Checklist Pribadi Anda</span>

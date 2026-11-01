@@ -20,7 +20,6 @@ import {
   Wallet,
   Receipt,
   CheckSquare,
-  Lock,
   LogOut,
   AlertCircle,
   Loader2,
@@ -45,9 +44,22 @@ function MemberTripContent() {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const rawCode = typeof routeParams?.code === "string" ? routeParams.code : Array.isArray(routeParams?.code) ? routeParams.code[0] : "";
-  const code = decodeURIComponent(rawCode || "").trim().toUpperCase();
+  const code = decodeURIComponent(rawCode || "").trim();
   const router = useRouter();
   const { showToast } = useToast();
+
+  const isTripUuid = useMemo(
+    () => /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(code),
+    [code]
+  );
+
+  const getApiUrl = (endpoint: string) => {
+    if (isTripUuid) {
+      const sep = endpoint.includes("?") ? "&" : "?";
+      return `${endpoint}${sep}trip_id=${encodeURIComponent(code)}`;
+    }
+    return endpoint;
+  };
 
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -108,34 +120,39 @@ function MemberTripContent() {
     setAuthError(null);
 
     try {
-      // 1. Authenticate / ensure session for this code
-      const authRes = await fetch("/api/member/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
-      });
+      if (!isTripUuid) {
+        // 1. Regular Member flow: Authenticate member access code
+        const authRes = await fetch("/api/member/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: code.toUpperCase() }),
+        });
 
-      const authJson = await authRes.json();
-      if (!authRes.ok || authJson.status !== "success") {
-        setAuthError(authJson.message || "Kode akses tidak valid atau tidak aktif.");
-        setIsLoading(false);
-        return;
-      }
-
-      // Save token backup locally
-      if (typeof window !== "undefined" && authJson.token) {
-        localStorage.setItem("holidayku_member_token", authJson.token);
+        const authJson = await authRes.json();
+        if (!authRes.ok || authJson.status !== "success") {
+          setAuthError(authJson.message || "Kode akses tidak valid atau tidak aktif.");
+          setIsLoading(false);
+          return;
+        }
       }
 
       // 2. Fetch Trip Details
-      const tripRes = await fetch("/api/member/trip");
+      const tripRes = await fetch(getApiUrl("/api/member/trip"));
       const tripJson = await tripRes.json();
-      if (tripRes.ok && tripJson.status === "success") {
-        setTripData(tripJson.data);
+      if (!tripRes.ok || tripJson.status !== "success") {
+        setAuthError(
+          tripJson.message ||
+            (isTripUuid
+              ? "Sesi Admin tidak valid atau Anda tidak memiliki akses ke perjalanan ini."
+              : "Gagal memuat informasi perjalanan.")
+        );
+        setIsLoading(false);
+        return;
       }
+      setTripData(tripJson.data);
 
       // 3. Fetch Checklists
-      const checkRes = await fetch("/api/member/checklists");
+      const checkRes = await fetch(getApiUrl("/api/member/checklists"));
       const checkJson = await checkRes.json();
       if (checkRes.ok && checkJson.status === "success") {
         const items: MemberChecklistItem[] = checkJson.items || checkJson.data || [];
@@ -161,7 +178,7 @@ function MemberTripContent() {
       }
 
       // 4. Fetch Expenses
-      const expRes = await fetch("/api/member/expenses");
+      const expRes = await fetch(getApiUrl("/api/member/expenses"));
       const expJson = await expRes.json();
       if (expRes.ok && expJson.status === "success") {
         setExpenses(expJson.data || []);
@@ -176,16 +193,12 @@ function MemberTripContent() {
 
   useEffect(() => {
     loadAllData();
-  }, [code]);
+  }, [code, isTripUuid]);
 
   // Handle Logout
   const handleLogout = async () => {
     try {
       await fetch("/api/member/logout", { method: "POST" });
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("holidayku_member_token");
-        localStorage.removeItem("holidayku_member_code");
-      }
       router.push("/");
     } catch (err) {
       router.push("/");
@@ -225,7 +238,7 @@ function MemberTripContent() {
     });
 
     try {
-      const res = await fetch(`/api/member/checklists/${encodeURIComponent(item.id)}`, {
+      const res = await fetch(getApiUrl(`/api/member/checklists/${encodeURIComponent(item.id)}`), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_completed: nextCompleted }),
@@ -267,7 +280,7 @@ function MemberTripContent() {
   // Reload only checklists
   const loadChecklistsOnly = async () => {
     try {
-      const res = await fetch("/api/member/checklists");
+      const res = await fetch(getApiUrl("/api/member/checklists"));
       const json = await res.json();
       if (res.ok && json.status === "success") {
         const items: MemberChecklistItem[] = json.items || json.data || [];
@@ -322,7 +335,7 @@ function MemberTripContent() {
     setChecklistError(null);
 
     try {
-      const res = await fetch("/api/member/checklists", {
+      const res = await fetch(getApiUrl("/api/member/checklists"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ item: trimmed }),
@@ -355,7 +368,7 @@ function MemberTripContent() {
   // Delete personal checklist item
   const handleDeleteChecklist = async (id: string, name: string) => {
     try {
-      const res = await fetch(`/api/member/checklists/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const res = await fetch(getApiUrl(`/api/member/checklists/${encodeURIComponent(id)}`), { method: "DELETE" });
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
         showToast({
@@ -384,7 +397,7 @@ function MemberTripContent() {
   // Reload only expenses
   const loadExpensesOnly = async () => {
     try {
-      const res = await fetch("/api/member/expenses");
+      const res = await fetch(getApiUrl("/api/member/expenses"));
       const json = await res.json();
       if (res.ok && json.status === "success") {
         setExpenses(json.data || []);
@@ -397,7 +410,7 @@ function MemberTripContent() {
   // Reload only trip data (for fresh personal budget calculations & categories)
   const loadTripDataOnly = async () => {
     try {
-      const tripRes = await fetch("/api/member/trip");
+      const tripRes = await fetch(getApiUrl("/api/member/trip"));
       const tripJson = await tripRes.json();
       if (tripRes.ok && tripJson.status === "success") {
         setTripData(tripJson.data);
@@ -433,7 +446,7 @@ function MemberTripContent() {
     setExpenseError(null);
 
     try {
-      const res = await fetch("/api/member/expenses", {
+      const res = await fetch(getApiUrl("/api/member/expenses"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -469,7 +482,7 @@ function MemberTripContent() {
   // Delete personal expense
   const handleDeleteExpense = async (id: string, desc: string) => {
     try {
-      const res = await fetch(`/api/member/expenses/${id}`, { method: "DELETE" });
+      const res = await fetch(getApiUrl(`/api/member/expenses/${encodeURIComponent(id)}`), { method: "DELETE" });
       if (res.ok) {
         showToast({
           type: "success",
@@ -571,9 +584,17 @@ function MemberTripContent() {
         <div className="w-16 h-16 rounded-2xl bg-orange-50 border border-orange-100 flex items-center justify-center text-[#F97316] mb-4 shadow-xs">
           <Loader2 size={32} className="animate-spin" />
         </div>
-        <h2 className="text-xl font-bold text-[#1F2937] mb-1">Memverifikasi Akses Member...</h2>
+        <h2 className="text-xl font-bold text-[#1F2937] mb-1">
+          {isTripUuid ? "Memuat Rencana Perjalanan..." : "Memverifikasi Akses Member..."}
+        </h2>
         <p className="text-sm text-[#6B7280] max-w-sm">
-          Menyiapkan rencana perjalanan liburanmu dengan kode <span className="font-mono font-bold text-[#EA580C]">{code}</span>.
+          {isTripUuid ? (
+            "Menyiapkan rencana perjalanan liburan dan checklist pribadimu."
+          ) : (
+            <>
+              Menyiapkan rencana perjalanan liburanmu dengan kode <span className="font-mono font-bold text-[#EA580C]">{code}</span>.
+            </>
+          )}
         </p>
       </div>
     );
@@ -588,14 +609,17 @@ function MemberTripContent() {
         </div>
         <h2 className="text-2xl font-bold text-[#1F2937] mb-2">Akses Tidak Ditemukan</h2>
         <p className="text-sm text-[#6B7280] max-w-md mb-6 leading-relaxed">
-          {authError || "Kode akses perjalanan tidak valid atau telah dinonaktifkan oleh pemilik trip."}
+          {authError ||
+            (isTripUuid
+              ? "Data perjalanan tidak ditemukan atau Anda tidak memiliki izin untuk mengakses trip ini."
+              : "Kode akses perjalanan tidak valid atau telah dinonaktifkan oleh pemilik trip.")}
         </p>
         <div className="flex flex-col sm:flex-row items-center gap-3">
           <Link
-            href="/"
+            href={isTripUuid ? "/dashboard/checklist" : "/"}
             className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold transition-colors shadow-xs"
           >
-            Kembali ke Landing Page
+            {isTripUuid ? "Kembali ke Master Checklist" : "Kembali ke Landing Page"}
           </Link>
           <button
             type="button"
@@ -629,33 +653,52 @@ function MemberTripContent() {
           </Link>
 
           <div className="flex items-center gap-3">
-            {member.role === "admin" && (
-              <Link
-                href={`/dashboard/checklist?tripId=${encodeURIComponent(trip.id)}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-[#EA580C] border border-orange-200 hover:bg-orange-50 transition-colors shadow-2xs"
-                title="Kembali ke master checklist pengelola trip"
-              >
-                <ShieldCheck size={14} />
-                <span className="hidden sm:inline">Master Checklist Admin</span>
-              </Link>
+            {member.role === "admin" ? (
+              <>
+                <Link
+                  href={`/dashboard/checklist?tripId=${encodeURIComponent(trip.id)}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-[#EA580C] border border-orange-200 hover:bg-orange-50 transition-colors shadow-2xs"
+                  title="Kembali ke master checklist pengelola trip"
+                >
+                  <ShieldCheck size={14} />
+                  <span className="hidden sm:inline">Master Checklist Admin</span>
+                </Link>
+
+                <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 border border-orange-200/60">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-xs font-semibold text-orange-950">
+                    Mode Admin: <span className="font-bold text-[#EA580C]">{member.name}</span>
+                  </span>
+                </div>
+
+                <Link
+                  href="/dashboard"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] hover:text-[#1F2937] hover:bg-gray-100 border border-[#E5E7EB] transition-colors"
+                  title="Kembali ke Dashboard Utama"
+                >
+                  <span className="hidden sm:inline">Dashboard</span>
+                </Link>
+              </>
+            ) : (
+              <>
+                <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 border border-orange-200/60">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-xs font-semibold text-orange-950">
+                    Mode Member: <span className="font-bold text-[#EA580C]">{member.name}</span>
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] hover:text-red-600 hover:bg-red-50 border border-[#E5E7EB] transition-colors cursor-pointer"
+                  title="Keluar dari mode member"
+                >
+                  <LogOut size={13} />
+                  <span className="hidden sm:inline">Ganti Kode</span>
+                </button>
+              </>
             )}
-
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 border border-orange-200/60">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-semibold text-orange-950">
-                Mode Member: <span className="font-bold text-[#EA580C]">{member.name}</span>
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] hover:text-red-600 hover:bg-red-50 border border-[#E5E7EB] transition-colors cursor-pointer"
-              title="Keluar dari mode member"
-            >
-              <LogOut size={13} />
-              <span className="hidden sm:inline">Ganti Kode</span>
-            </button>
           </div>
         </div>
       </header>

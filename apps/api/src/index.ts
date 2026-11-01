@@ -216,60 +216,53 @@ async function resolveParticipantSession(
   headers: Record<string, string | undefined>,
   explicitTripId?: string
 ): Promise<MemberSessionData | null> {
-  // 1. Try regular member session first
+  const tripIdCandidate = explicitTripId || headers["x-trip-id"] || headers["x-holidayku-trip-id"];
+
+  // 1. If explicitTripId or trip header is present, check if caller is an Admin for this trip
+  const adminToken = extractToken(headers);
+  const adminSession = getSession(adminToken);
+  if (adminSession && tripIdCandidate) {
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (uuidRegex.test(tripIdCandidate)) {
+      try {
+        const adminMembers = await sql`
+          SELECT tm.id, tm.trip_id, tm.name, tm.member_code, tm.role, tm.status
+          FROM trip_members tm
+          JOIN trips t ON t.id = tm.trip_id
+          WHERE tm.trip_id = ${tripIdCandidate} 
+            AND tm.user_id = ${adminSession.userId} 
+            AND t.user_id = ${adminSession.userId}
+            AND tm.role = 'admin'
+            AND tm.status = 'active'
+          LIMIT 1
+        `;
+
+        if (adminMembers.length > 0) {
+          const m = adminMembers[0];
+          return {
+            memberId: m.id,
+            tripId: m.trip_id,
+            name: m.name || adminSession.name,
+            memberCode: m.member_code,
+            role: m.role || "admin",
+            createdAt: Date.now(),
+            expiresAt: adminSession.expiresAt,
+          };
+        }
+      } catch (err) {
+        console.error("[resolveParticipantSession Admin Error]", err);
+      }
+    }
+  }
+
+  // 2. Try regular member session (strictly bound to member's own trip)
   const memberToken = extractMemberToken(headers);
   const memberSession = getMemberSession(memberToken);
   if (memberSession) {
     return memberSession;
   }
 
-  // 2. Try admin session with trip context
-  const adminToken = extractToken(headers);
-  const adminSession = getSession(adminToken);
-  if (!adminSession) {
-    return null;
-  }
-
-  // Determine tripId from explicit param, header 'x-trip-id', or custom header
-  const tripIdCandidate = explicitTripId || headers["x-trip-id"] || headers["x-holidayku-trip-id"];
-  if (!tripIdCandidate) {
-    return null;
-  }
-
-  const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-  if (!uuidRegex.test(tripIdCandidate)) {
-    return null;
-  }
-
-  try {
-    const adminMembers = await sql`
-      SELECT tm.id, tm.trip_id, tm.name, tm.member_code, tm.role, tm.status
-      FROM trip_members tm
-      JOIN trips t ON t.id = tm.trip_id
-      WHERE tm.trip_id = ${tripIdCandidate} 
-        AND tm.user_id = ${adminSession.userId} 
-        AND tm.status = 'active'
-      LIMIT 1
-    `;
-
-    if (adminMembers.length === 0) {
-      return null;
-    }
-
-    const m = adminMembers[0];
-    return {
-      memberId: m.id,
-      tripId: m.trip_id,
-      name: m.name || adminSession.name,
-      memberCode: m.member_code,
-      role: m.role || "admin",
-      createdAt: Date.now(),
-      expiresAt: adminSession.expiresAt,
-    };
-  } catch (err) {
-    console.error("[resolveParticipantSession Error]", err);
-    return null;
-  }
+  return null;
 }
 
 // Cryptographically secure, unique member code generator
@@ -4690,15 +4683,15 @@ const app = new Elysia()
   )
 
   // GET /member/trip - Member trip details (including itinerary, transportation, and budget categories)
-  .get("/member/trip", async ({ headers, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  .get("/member/trip", async ({ headers, query, set }) => {
+    const tripIdParam = (headers["x-trip-id"] || headers["x-holidayku-trip-id"] || (query as any)?.trip_id || (query as any)?.tripId) as string | undefined;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login atau masukkan kode akses kembali.",
       };
     }
 
@@ -4770,15 +4763,15 @@ const app = new Elysia()
   })
 
   // GET /member/budget-summary - Member personal budget summary and category breakdown
-  .get("/member/budget-summary", async ({ headers, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  .get("/member/budget-summary", async ({ headers, query, set }) => {
+    const tripIdParam = (headers["x-trip-id"] || headers["x-holidayku-trip-id"] || (query as any)?.trip_id || (query as any)?.tripId) as string | undefined;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login atau masukkan kode akses kembali.",
       };
     }
 
@@ -5233,15 +5226,15 @@ const app = new Elysia()
   })
 
   // GET /member/expenses - Member only sees their own personal expenses
-  .get("/member/expenses", async ({ headers, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  .get("/member/expenses", async ({ headers, query, set }) => {
+    const tripIdParam = (headers["x-trip-id"] || headers["x-holidayku-trip-id"] || (query as any)?.trip_id || (query as any)?.tripId) as string | undefined;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login atau masukkan kode akses kembali.",
       };
     }
 
@@ -5284,19 +5277,19 @@ const app = new Elysia()
   })
 
   // POST /member/expenses - Record a personal expense
-  .post("/member/expenses", async ({ headers, body, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  .post("/member/expenses", async ({ headers, query, body, set }) => {
+    const payload = (body as Record<string, any>) || {};
+    const tripIdParam = (headers["x-trip-id"] || headers["x-holidayku-trip-id"] || (query as any)?.trip_id || (query as any)?.tripId || payload.trip_id || payload.tripId) as string | undefined;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login atau masukkan kode akses kembali.",
       };
     }
 
-    const payload = (body as Record<string, any>) || {};
     const rawDesc = payload.description !== undefined ? payload.description : payload.notes;
     const description = rawDesc ? String(rawDesc).trim() : "";
     const categoryId = payload.budget_category_id ? String(payload.budget_category_id).trim() : "";
@@ -5417,15 +5410,16 @@ const app = new Elysia()
   })
 
   // PATCH /member/expenses/:expenseId - Update own personal expense
-  .patch("/member/expenses/:expenseId", async ({ params: { expenseId }, headers, body, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  .patch("/member/expenses/:expenseId", async ({ params: { expenseId }, headers, query, body, set }) => {
+    const payload = (body as Record<string, any>) || {};
+    const tripIdParam = (headers["x-trip-id"] || headers["x-holidayku-trip-id"] || (query as any)?.trip_id || (query as any)?.tripId || payload.trip_id || payload.tripId) as string | undefined;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan login kembali.",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login atau masukkan kode akses kembali.",
       };
     }
 
@@ -5462,7 +5456,6 @@ const app = new Elysia()
       };
     }
 
-    const payload = (body as Record<string, any>) || {};
     let descVal = current.description;
     const rawDesc = payload.description !== undefined ? payload.description : payload.notes;
     if (rawDesc !== undefined) {
@@ -5581,15 +5574,15 @@ const app = new Elysia()
   })
 
   // DELETE /member/expenses/:expenseId - Delete personal expense
-  .delete("/member/expenses/:expenseId", async ({ params: { expenseId }, headers, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  .delete("/member/expenses/:expenseId", async ({ params: { expenseId }, headers, query, set }) => {
+    const tripIdParam = (headers["x-trip-id"] || headers["x-holidayku-trip-id"] || (query as any)?.trip_id || (query as any)?.tripId) as string | undefined;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan login kembali.",
+        message: "Sesi tidak valid atau telah berakhir. Silakan login atau masukkan kode akses kembali.",
       };
     }
 

@@ -13,7 +13,11 @@ export async function PATCH(
     const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || memberCookie || adminCookie;
+
+    const body = await req.json();
+    const searchParams = req.nextUrl.searchParams;
+    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || body.trip_id || body.tripId || req.headers.get("x-trip-id") || undefined;
+    const token = bearerToken || (tripId && adminCookie ? adminCookie : (memberCookie || adminCookie));
 
     if (!token) {
       return NextResponse.json(
@@ -21,10 +25,6 @@ export async function PATCH(
         { status: 401 }
       );
     }
-
-    const body = await req.json();
-    const searchParams = req.nextUrl.searchParams;
-    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || body.trip_id || body.tripId || req.headers.get("x-trip-id") || undefined;
 
     const result = await updateMemberChecklistWithApi(token, checklistId, body, tripId);
 
@@ -60,7 +60,10 @@ export async function DELETE(
     const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || memberCookie || adminCookie;
+
+    const searchParams = req.nextUrl.searchParams;
+    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || req.headers.get("x-trip-id") || undefined;
+    const token = bearerToken || (tripId && adminCookie ? adminCookie : (memberCookie || adminCookie));
 
     if (!token) {
       return NextResponse.json(
@@ -68,9 +71,6 @@ export async function DELETE(
         { status: 401 }
       );
     }
-
-    const searchParams = req.nextUrl.searchParams;
-    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || req.headers.get("x-trip-id") || undefined;
 
     const result = await deleteMemberChecklistWithApi(token, checklistId, tripId);
 

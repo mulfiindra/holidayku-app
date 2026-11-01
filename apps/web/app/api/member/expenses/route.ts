@@ -7,19 +7,22 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const cookieStore = await cookies();
-    const cookieToken = cookieStore.get("holidayku_member_session")?.value;
+    const memberCookie = cookieStore.get("holidayku_member_session")?.value;
+    const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || cookieToken;
+    const searchParams = req.nextUrl.searchParams;
+    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || req.headers.get("x-trip-id") || undefined;
+    const token = bearerToken || (tripId && adminCookie ? adminCookie : (memberCookie || adminCookie));
 
     if (!token) {
       return NextResponse.json(
-        { status: "error", message: "Sesi member tidak valid atau telah berakhir." },
+        { status: "error", message: "Sesi tidak valid atau telah berakhir." },
         { status: 401 }
       );
     }
 
-    const result = await getMemberExpensesWithApi(token);
+    const result = await getMemberExpensesWithApi(token, tripId);
 
     if (!result.success) {
       return NextResponse.json(
@@ -50,17 +53,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const cookieStore = await cookies();
-    const cookieToken = cookieStore.get("holidayku_member_session")?.value;
+    const memberCookie = cookieStore.get("holidayku_member_session")?.value;
+    const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || cookieToken;
-
-    if (!token) {
-      return NextResponse.json(
-        { status: "error", message: "Sesi member tidak valid atau telah berakhir." },
-        { status: 401 }
-      );
-    }
 
     const body = await req.json();
     const { description, budget_category_id, amount, expense_date } = body;
@@ -93,12 +89,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await createMemberExpenseWithApi(token, {
-      description: String(description).trim(),
-      budget_category_id,
-      amount: Number(amount),
-      expense_date,
-    });
+    const searchParams = req.nextUrl.searchParams;
+    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || body.trip_id || body.tripId || req.headers.get("x-trip-id") || undefined;
+    const token = bearerToken || (tripId && adminCookie ? adminCookie : (memberCookie || adminCookie));
+
+    if (!token) {
+      return NextResponse.json(
+        { status: "error", message: "Sesi tidak valid atau telah berakhir." },
+        { status: 401 }
+      );
+    }
+
+    const result = await createMemberExpenseWithApi(
+      token,
+      {
+        description: String(description).trim(),
+        budget_category_id,
+        amount: Number(amount),
+        expense_date,
+      },
+      tripId
+    );
 
     if (!result.success) {
       return NextResponse.json(

@@ -11,7 +11,9 @@ export async function GET(req: NextRequest) {
     const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || memberCookie || adminCookie;
+    const searchParams = req.nextUrl.searchParams;
+    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || req.headers.get("x-trip-id") || undefined;
+    const token = bearerToken || (tripId && adminCookie ? adminCookie : (memberCookie || adminCookie));
 
     if (!token) {
       return NextResponse.json(
@@ -19,9 +21,6 @@ export async function GET(req: NextRequest) {
         { status: 401 }
       );
     }
-
-    const searchParams = req.nextUrl.searchParams;
-    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || req.headers.get("x-trip-id") || undefined;
 
     const result = await getMemberChecklistsWithApi(token, tripId);
 
@@ -59,14 +58,6 @@ export async function POST(req: NextRequest) {
     const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || memberCookie || adminCookie;
-
-    if (!token) {
-      return NextResponse.json(
-        { status: "error", message: "Sesi tidak valid atau telah berakhir." },
-        { status: 401 }
-      );
-    }
 
     const body = await req.json();
     const { item, is_completed } = body;
@@ -80,6 +71,14 @@ export async function POST(req: NextRequest) {
 
     const searchParams = req.nextUrl.searchParams;
     const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || body.trip_id || body.tripId || req.headers.get("x-trip-id") || undefined;
+    const token = bearerToken || (tripId && adminCookie ? adminCookie : (memberCookie || adminCookie));
+
+    if (!token) {
+      return NextResponse.json(
+        { status: "error", message: "Sesi tidak valid atau telah berakhir." },
+        { status: 401 }
+      );
+    }
 
     const result = await createMemberChecklistWithApi(
       token,

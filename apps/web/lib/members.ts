@@ -174,19 +174,31 @@ export async function authenticateMemberCodeWithApi(code: string): Promise<Membe
 /**
  * Fetches member trip overview (trip details, itineraries, transportations, budget categories)
  */
-export async function getMemberTripWithApi(memberToken: string): Promise<{
+export async function getMemberTripWithApi(
+  memberToken: string,
+  tripId?: string
+): Promise<{
   success: boolean;
   statusCode?: number;
   data?: MemberTripDetails;
   error?: string;
 }> {
   try {
-    const res = await fetch(`${API_URL}/member/trip`, {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${memberToken}`,
+      "X-Member-Token": memberToken,
+    };
+    if (tripId) {
+      headers["X-Trip-Id"] = tripId;
+    }
+
+    const url = tripId
+      ? `${API_URL}/member/trip?trip_id=${encodeURIComponent(tripId)}`
+      : `${API_URL}/member/trip`;
+
+    const res = await fetch(url, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${memberToken}`,
-        "X-Member-Token": memberToken,
-      },
+      headers,
       cache: "no-store",
     });
 
@@ -469,7 +481,10 @@ export async function deleteMemberChecklistWithApi(
 /**
  * Fetches member's own personal expenses
  */
-export async function getMemberExpensesWithApi(memberToken: string): Promise<{
+export async function getMemberExpensesWithApi(
+  memberToken: string,
+  tripId?: string
+): Promise<{
   success: boolean;
   statusCode?: number;
   data?: MemberExpenseItem[];
@@ -477,12 +492,21 @@ export async function getMemberExpensesWithApi(memberToken: string): Promise<{
   error?: string;
 }> {
   try {
-    const res = await fetch(`${API_URL}/member/expenses`, {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${memberToken}`,
+      "X-Member-Token": memberToken,
+    };
+    if (tripId) {
+      headers["X-Trip-Id"] = tripId;
+    }
+
+    const url = tripId
+      ? `${API_URL}/member/expenses?trip_id=${encodeURIComponent(tripId)}`
+      : `${API_URL}/member/expenses`;
+
+    const res = await fetch(url, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${memberToken}`,
-        "X-Member-Token": memberToken,
-      },
+      headers,
       cache: "no-store",
     });
 
@@ -521,7 +545,8 @@ export async function createMemberExpenseWithApi(
     budget_category_id: string;
     amount: number;
     expense_date: string;
-  }
+  },
+  tripId?: string
 ): Promise<{
   success: boolean;
   statusCode?: number;
@@ -529,14 +554,23 @@ export async function createMemberExpenseWithApi(
   error?: string;
 }> {
   try {
-    const res = await fetch(`${API_URL}/member/expenses`, {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${memberToken}`,
+      "X-Member-Token": memberToken,
+    };
+    if (tripId) {
+      headers["X-Trip-Id"] = tripId;
+    }
+
+    const url = tripId
+      ? `${API_URL}/member/expenses?trip_id=${encodeURIComponent(tripId)}`
+      : `${API_URL}/member/expenses`;
+
+    const res = await fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${memberToken}`,
-        "X-Member-Token": memberToken,
-      },
-      body: JSON.stringify(input),
+      headers,
+      body: JSON.stringify(tripId ? { ...input, trip_id: tripId } : input),
       cache: "no-store",
     });
 
@@ -575,7 +609,8 @@ export async function updateMemberExpenseWithApi(
     budget_category_id?: string;
     amount?: number;
     expense_date?: string;
-  }
+  },
+  tripId?: string
 ): Promise<{
   success: boolean;
   statusCode?: number;
@@ -583,14 +618,23 @@ export async function updateMemberExpenseWithApi(
   error?: string;
 }> {
   try {
-    const res = await fetch(`${API_URL}/member/expenses/${encodeURIComponent(expenseId)}`, {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${memberToken}`,
+      "X-Member-Token": memberToken,
+    };
+    if (tripId) {
+      headers["X-Trip-Id"] = tripId;
+    }
+
+    const url = tripId
+      ? `${API_URL}/member/expenses/${encodeURIComponent(expenseId)}?trip_id=${encodeURIComponent(tripId)}`
+      : `${API_URL}/member/expenses/${encodeURIComponent(expenseId)}`;
+
+    const res = await fetch(url, {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${memberToken}`,
-        "X-Member-Token": memberToken,
-      },
-      body: JSON.stringify(input),
+      headers,
+      body: JSON.stringify(tripId ? { ...input, trip_id: tripId } : input),
       cache: "no-store",
     });
 
@@ -623,19 +667,29 @@ export async function updateMemberExpenseWithApi(
  */
 export async function deleteMemberExpenseWithApi(
   memberToken: string,
-  expenseId: string
+  expenseId: string,
+  tripId?: string
 ): Promise<{
   success: boolean;
   statusCode?: number;
   error?: string;
 }> {
   try {
-    const res = await fetch(`${API_URL}/member/expenses/${encodeURIComponent(expenseId)}`, {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${memberToken}`,
+      "X-Member-Token": memberToken,
+    };
+    if (tripId) {
+      headers["X-Trip-Id"] = tripId;
+    }
+
+    const url = tripId
+      ? `${API_URL}/member/expenses/${encodeURIComponent(expenseId)}?trip_id=${encodeURIComponent(tripId)}`
+      : `${API_URL}/member/expenses/${encodeURIComponent(expenseId)}`;
+
+    const res = await fetch(url, {
       method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${memberToken}`,
-        "X-Member-Token": memberToken,
-      },
+      headers,
       cache: "no-store",
     });
 

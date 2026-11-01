@@ -568,4 +568,216 @@ describe("Checklist Individual Progress & Participant Isolation Tests", () => {
     // Admin, Member A, Member B
     expect(membersCount[0].count).toBe(3);
   });
+
+  // ── Skenario Autentikasi Admin & Member Access ──────────────────────────────
+
+  it("21. Admin dapat membuka checklist pribadinya tanpa menggunakan member code (Scenario 1)", async () => {
+    const res = await fetch(`${API_BASE}/member/checklists?trip_id=${groupTripId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.status).toBe("success");
+    expect(Array.isArray(data.items)).toBe(true);
+    expect(data.summary).toBeDefined();
+    expect(data.personal_checklists.every((p: any) => p.member_id === adminMemberId)).toBe(true);
+  });
+
+  it("22. Admin dapat menyelesaikan shared checklist miliknya sendiri (Scenario 2)", async () => {
+    const patchRes = await fetch(`${API_BASE}/member/checklists/${sharedItemPasporId}?trip_id=${groupTripId}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ is_completed: true }),
+    });
+    expect(patchRes.status).toBe(200);
+    const data = await patchRes.json();
+    expect(data.data.is_completed).toBe(true);
+
+    const [comp] = await sql`
+      SELECT is_completed FROM checklist_completions
+      WHERE checklist_id = ${sharedItemPasporId} AND member_id = ${adminMemberId}
+    `;
+    expect(comp.is_completed).toBe(true);
+  });
+
+  it("23. Status checklist Admin tidak mengubah status Member lain (Scenario 3)", async () => {
+    // Check Member B's completion for Paspor
+    const [compB] = await sql`
+      SELECT is_completed FROM checklist_completions
+      WHERE checklist_id = ${sharedItemPasporId} AND member_id = ${memberBMemberId}
+    `;
+    // Member B has not checked Paspor or is false
+    expect(compB?.is_completed ?? false).toBe(false);
+
+    const resB = await fetch(`${API_BASE}/member/checklists`, {
+      headers: { Authorization: `Bearer ${memberBSessionToken}` },
+    });
+    const dataB = await resB.json();
+    const itemPasporB = dataB.items.find((i: any) => i.id === sharedItemPasporId);
+    expect(itemPasporB.is_completed).toBe(false);
+  });
+
+  let adminCreatedPersonalId = "";
+  it("24. Admin dapat menambahkan personal checklist miliknya sendiri (Scenario 4)", async () => {
+    const postRes = await fetch(`${API_BASE}/member/checklists?trip_id=${groupTripId}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ item: "Powerbank Admin 20000mAh" }),
+    });
+    expect(postRes.status).toBe(201);
+    const data = await postRes.json();
+    expect(data.data.item).toBe("Powerbank Admin 20000mAh");
+    expect(data.data.member_id).toBe(adminMemberId);
+    adminCreatedPersonalId = data.data.id;
+  });
+
+  it("25. Admin tidak dapat mengakses checklist Admin dari Trip lain (Scenario 5)", async () => {
+    const res = await fetch(`${API_BASE}/member/checklists?trip_id=${otherAdminTripId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    // Should be rejected because adminUser is not owner or admin participant of otherAdminTripId
+    expect(res.status).toBe(401);
+  });
+
+  it("26. Admin tidak dapat mengakses atau memodifikasi checklist Member lain (Scenario 6)", async () => {
+    const res = await fetch(`${API_BASE}/member/checklists/${memberAPersonalItemId}?trip_id=${groupTripId}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ item: "Admin Hijacked Item" }),
+    });
+    // Cannot edit personal checklist of another member (Forbidden)
+    expect(res.status).toBe(403);
+  });
+
+  it("27. Member tetap dapat login dan mengakses checklist menggunakan alur lama (Scenario 7)", async () => {
+    const authRes = await fetch(`${API_BASE}/member/auth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: memberAMemberCode }),
+    });
+    expect(authRes.status).toBe(200);
+    const authData = await authRes.json();
+    expect(authData.status).toBe("success");
+    expect(authData.token).toBeDefined();
+
+    const tripRes = await fetch(`${API_BASE}/member/trip`, {
+      headers: { Authorization: `Bearer ${authData.token}` },
+    });
+    expect(tripRes.status).toBe(200);
+    const tripData = await tripRes.json();
+    expect(tripData.data.member.name).toBe("Member A");
+
+    const checkRes = await fetch(`${API_BASE}/member/checklists`, {
+      headers: { Authorization: `Bearer ${authData.token}` },
+    });
+    expect(checkRes.status).toBe(200);
+    const checkData = await checkRes.json();
+    expect(Array.isArray(checkData.items)).toBe(true);
+  });
+
+  it("28. Member tidak dapat mengakses atau memodifikasi checklist Admin (Scenario 8)", async () => {
+    const res = await fetch(`${API_BASE}/member/checklists/${adminCreatedPersonalId}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${memberASessionToken}`,
+      },
+      body: JSON.stringify({ item: "Member Tampered Admin Item" }),
+    });
+    // Cannot edit personal checklist of another member (Forbidden)
+    expect(res.status).toBe(403);
+  });
+
+  it("29. Session Admin yang tidak valid ditolak (Scenario 9)", async () => {
+    const resTrip = await fetch(`${API_BASE}/member/trip?trip_id=${groupTripId}`, {
+      headers: { Authorization: "Bearer invalid_admin_token_xyz" },
+    });
+    expect(resTrip.status).toBe(401);
+
+    const resCheck = await fetch(`${API_BASE}/member/checklists?trip_id=${groupTripId}`, {
+      headers: { Authorization: "Bearer invalid_admin_token_xyz" },
+    });
+    expect(resCheck.status).toBe(401);
+  });
+
+  it("30. Session Member yang tidak valid ditolak (Scenario 10)", async () => {
+    const resTrip = await fetch(`${API_BASE}/member/trip`, {
+      headers: { Authorization: "Bearer mem_invalid_token_xyz" },
+    });
+    expect(resTrip.status).toBe(401);
+
+    const resCheck = await fetch(`${API_BASE}/member/checklists`, {
+      headers: { Authorization: "Bearer mem_invalid_token_xyz" },
+    });
+    expect(resCheck.status).toBe(401);
+  });
+
+  it("31. Admin dapat mengakses /member/trip menggunakan Admin session langsung", async () => {
+    const res = await fetch(`${API_BASE}/member/trip?trip_id=${groupTripId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.status).toBe("success");
+    expect(data.data.trip.id).toBe(groupTripId);
+    expect(data.data.member.role).toBe("admin");
+    expect(data.data.member.id).toBe(adminMemberId);
+  });
+
+  it("32. Admin dapat mengakses dan mengelola pengeluaran pribadi via /member/expenses menggunakan Admin session", async () => {
+    // Ensure a budget category exists for the trip
+    let [cat] = await sql`
+      SELECT id FROM budget_categories WHERE trip_id = ${groupTripId} LIMIT 1
+    `;
+    if (!cat) {
+      [cat] = await sql`
+        INSERT INTO budget_categories (trip_id, name, allocated_amount)
+        VALUES (${groupTripId}, 'Konsumsi', 500000)
+        RETURNING id
+      `;
+    }
+
+    // 1. Create personal expense
+    const postRes = await fetch(`${API_BASE}/member/expenses?trip_id=${groupTripId}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        description: "Beli Cemilan Admin",
+        budget_category_id: cat.id,
+        amount: 50000,
+        expense_date: "2026-12-02",
+      }),
+    });
+    expect(postRes.status).toBe(201);
+    const postData = await postRes.json();
+    const expenseId = postData.data.id;
+    expect(postData.data.member_id).toBe(adminMemberId);
+
+    // 2. List personal expenses
+    const listRes = await fetch(`${API_BASE}/member/expenses?trip_id=${groupTripId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(listRes.status).toBe(200);
+    const listData = await listRes.json();
+    expect(listData.data.some((e: any) => e.id === expenseId)).toBe(true);
+
+    // 3. Delete personal expense
+    const delRes = await fetch(`${API_BASE}/member/expenses/${expenseId}?trip_id=${groupTripId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(delRes.status).toBe(200);
+  });
 });
