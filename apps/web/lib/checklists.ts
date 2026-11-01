@@ -2,7 +2,8 @@ export interface ChecklistItem {
   id: string;
   trip_id: string;
   item: string;
-  is_completed: boolean;
+  member_id?: string | null;
+  is_completed?: boolean;
 }
 
 export interface ChecklistSummary {

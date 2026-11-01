@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useState, useMemo, Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useParams } from "next/navigation";
+import { useRouter, useParams, useSearchParams } from "next/navigation";
 import {
   Compass,
   Calendar,
@@ -27,16 +27,23 @@ import {
   Sparkles,
   ChevronRight,
   Info,
+  Users,
+  User,
+  ShieldCheck,
+  Check,
 } from "lucide-react";
 import type {
   MemberTripDetails,
   MemberChecklistsData,
   MemberExpenseItem,
+  MemberChecklistItem,
 } from "@/lib/members";
 import { ToastProvider, useToast } from "@/context/ToastContext";
 
 function MemberTripContent() {
   const routeParams = useParams();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
   const rawCode = typeof routeParams?.code === "string" ? routeParams.code : Array.isArray(routeParams?.code) ? routeParams.code[0] : "";
   const code = decodeURIComponent(rawCode || "").trim().toUpperCase();
   const router = useRouter();
@@ -47,8 +54,40 @@ function MemberTripContent() {
 
   const [tripData, setTripData] = useState<MemberTripDetails | null>(null);
   const [checklistsData, setChecklistsData] = useState<MemberChecklistsData | null>(null);
+  const [checklistFilter, setChecklistFilter] = useState<"all" | "pending" | "completed">("all");
+  const [togglingChecklistIds, setTogglingChecklistIds] = useState<Set<string>>(new Set());
   const [expenses, setExpenses] = useState<MemberExpenseItem[]>([]);
-  const [activeTab, setActiveTab] = useState<"overview" | "checklists" | "budget" | "expenses">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "checklists" | "budget" | "expenses">(() => {
+    if (tabParam === "checklists" || tabParam === "budget" || tabParam === "expenses") {
+      return tabParam;
+    }
+    return "overview";
+  });
+
+  const allChecklistItems = useMemo(() => checklistsData?.items || [], [checklistsData?.items]);
+  const filteredChecklistItems = useMemo(() => {
+    if (checklistFilter === "pending") {
+      return allChecklistItems.filter((i) => !i.is_completed);
+    }
+    if (checklistFilter === "completed") {
+      return allChecklistItems.filter((i) => i.is_completed);
+    }
+    return allChecklistItems;
+  }, [allChecklistItems, checklistFilter]);
+
+  const totalChecklistCount = checklistsData?.summary?.total_items ?? allChecklistItems.length;
+  const completedChecklistCount =
+    checklistsData?.summary?.completed_items ?? allChecklistItems.filter((i) => i.is_completed).length;
+  const pendingChecklistCount =
+    checklistsData?.summary?.pending_items ?? totalChecklistCount - completedChecklistCount;
+  const progressChecklistPercent =
+    checklistsData?.summary?.progress_percentage ??
+    (totalChecklistCount > 0
+      ? Number(((completedChecklistCount / totalChecklistCount) * 100).toFixed(1))
+      : 0);
+  const personalChecklistCount =
+    checklistsData?.summary?.personal_count ??
+    allChecklistItems.filter((i) => i.source === "personal").length;
 
   // Checklist form state
   const [newChecklistItem, setNewChecklistItem] = useState("");
@@ -99,14 +138,24 @@ function MemberTripContent() {
       const checkRes = await fetch("/api/member/checklists");
       const checkJson = await checkRes.json();
       if (checkRes.ok && checkJson.status === "success") {
+        const items: MemberChecklistItem[] = checkJson.items || checkJson.data || [];
         setChecklistsData({
+          items,
           admin_checklists: checkJson.admin_checklists || [],
           personal_checklists: checkJson.personal_checklists || [],
           summary: checkJson.summary || {
-            total_personal: 0,
-            completed_personal: 0,
+            total_items: items.length,
+            completed_items: items.filter((i) => i.is_completed).length,
+            pending_items: items.filter((i) => !i.is_completed).length,
+            progress_percentage:
+              items.length > 0
+                ? Number(((items.filter((i) => i.is_completed).length / items.length) * 100).toFixed(1))
+                : 0,
+            personal_count: items.filter((i) => i.source === "personal").length,
             max_personal: 5,
-            can_add: true,
+            can_add_personal: items.filter((i) => i.source === "personal").length < 5,
+            total_personal: items.filter((i) => i.source === "personal").length,
+            completed_personal: items.filter((i) => i.source === "personal" && i.is_completed).length,
           },
         });
       }
@@ -143,39 +192,75 @@ function MemberTripContent() {
     }
   };
 
-  // Toggle personal checklist status
-  const handleToggleChecklist = async (id: string, currentStatus: boolean) => {
+  // Toggle checklist status (works for both trip and personal items)
+  const handleToggleChecklist = async (item: MemberChecklistItem) => {
     if (!checklistsData) return;
+
+    const nextCompleted = !item.is_completed;
+    setTogglingChecklistIds((prev) => new Set(prev).add(item.id));
 
     // Optimistic UI update
     setChecklistsData((prev) => {
       if (!prev) return null;
-      const updated = prev.personal_checklists.map((c) =>
-        c.id === id ? { ...c, is_completed: !currentStatus } : c
+      const updatedItems = (prev.items || []).map((c) =>
+        c.id === item.id ? { ...c, is_completed: nextCompleted } : c
       );
-      const completed = updated.filter((c) => c.is_completed).length;
+      const totalCount = updatedItems.length;
+      const completedCount = updatedItems.filter((c) => c.is_completed).length;
+      const pendingCount = totalCount - completedCount;
+      const progressPercent =
+        totalCount > 0 ? Number(((completedCount / totalCount) * 100).toFixed(1)) : 0;
+
       return {
         ...prev,
-        personal_checklists: updated,
+        items: updatedItems,
         summary: {
           ...prev.summary,
-          completed_personal: completed,
+          total_items: totalCount,
+          completed_items: completedCount,
+          pending_items: pendingCount,
+          progress_percentage: progressPercent,
         },
       };
     });
 
     try {
-      const res = await fetch(`/api/member/checklists/${id}`, {
+      const res = await fetch(`/api/member/checklists/${encodeURIComponent(item.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_completed: !currentStatus }),
+        body: JSON.stringify({ is_completed: nextCompleted }),
       });
-      if (!res.ok) {
-        // Rollback on error
-        loadChecklistsOnly();
+      const data = await res.json();
+
+      if (res.status === 404) {
+        showToast({
+          type: "error",
+          title: "Item Tidak Tersedia",
+          message: "Item checklist ini sudah tidak ada atau telah dihapus oleh Admin.",
+        });
+        await loadChecklistsOnly();
+      } else if (!res.ok || data.status !== "success") {
+        showToast({
+          type: "error",
+          title: "Gagal Mengubah Status",
+          message: data.message || "Gagal memperbarui status checklist.",
+        });
+        await loadChecklistsOnly();
       }
     } catch (err) {
-      loadChecklistsOnly();
+      console.error("[Toggle Checklist Error]", err);
+      showToast({
+        type: "error",
+        title: "Gangguan Jaringan",
+        message: "Terjadi kesalahan saat menghubungi server.",
+      });
+      await loadChecklistsOnly();
+    } finally {
+      setTogglingChecklistIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
     }
   };
 
@@ -185,10 +270,25 @@ function MemberTripContent() {
       const res = await fetch("/api/member/checklists");
       const json = await res.json();
       if (res.ok && json.status === "success") {
+        const items: MemberChecklistItem[] = json.items || json.data || [];
         setChecklistsData({
+          items,
           admin_checklists: json.admin_checklists || [],
           personal_checklists: json.personal_checklists || [],
-          summary: json.summary,
+          summary: json.summary || {
+            total_items: items.length,
+            completed_items: items.filter((i) => i.is_completed).length,
+            pending_items: items.filter((i) => !i.is_completed).length,
+            progress_percentage:
+              items.length > 0
+                ? Number(((items.filter((i) => i.is_completed).length / items.length) * 100).toFixed(1))
+                : 0,
+            personal_count: items.filter((i) => i.source === "personal").length,
+            max_personal: 5,
+            can_add_personal: items.filter((i) => i.source === "personal").length < 5,
+            total_personal: items.filter((i) => i.source === "personal").length,
+            completed_personal: items.filter((i) => i.source === "personal" && i.is_completed).length,
+          },
         });
       }
     } catch (err) {
@@ -196,7 +296,7 @@ function MemberTripContent() {
     }
   };
 
-  // Add personal checklist item
+  // Add personal checklist item (strictly maximum 5 per member)
   const handleAddChecklist = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newChecklistItem.trim();
@@ -209,7 +309,11 @@ function MemberTripContent() {
       return;
     }
 
-    if (checklistsData && checklistsData.summary.total_personal >= 5) {
+    const currentPersonal =
+      checklistsData?.summary?.personal_count ??
+      (checklistsData?.items?.filter((i) => i.source === "personal").length ?? 0);
+
+    if (currentPersonal >= 5) {
       setChecklistError("Batas maksimal 5 checklist pribadi telah tercapai.");
       return;
     }
@@ -226,7 +330,12 @@ function MemberTripContent() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setChecklistError(data.message || "Gagal menambahkan checklist.");
+        setChecklistError(data.message || "Gagal menambahkan checklist pribadi.");
+        showToast({
+          type: "error",
+          title: "Gagal Menambahkan",
+          message: data.message || "Gagal menambahkan checklist.",
+        });
       } else {
         setNewChecklistItem("");
         showToast({
@@ -234,10 +343,10 @@ function MemberTripContent() {
           title: "Checklist Ditambahkan",
           message: `Item "${trimmed}" berhasil ditambahkan ke checklist pribadi.`,
         });
-        loadChecklistsOnly();
+        await loadChecklistsOnly();
       }
     } catch (err) {
-      setChecklistError("Terjadi gangguan koneksi.");
+      setChecklistError("Terjadi gangguan koneksi ke server.");
     } finally {
       setIsAddingChecklist(false);
     }
@@ -246,17 +355,29 @@ function MemberTripContent() {
   // Delete personal checklist item
   const handleDeleteChecklist = async (id: string, name: string) => {
     try {
-      const res = await fetch(`/api/member/checklists/${id}`, { method: "DELETE" });
-      if (res.ok) {
+      const res = await fetch(`/api/member/checklists/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok || data.status !== "success") {
+        showToast({
+          type: "error",
+          title: "Gagal Menghapus",
+          message: data.message || "Gagal menghapus item checklist pribadi.",
+        });
+      } else {
         showToast({
           type: "success",
           title: "Checklist Dihapus",
           message: `Item "${name}" berhasil dihapus.`,
         });
-        loadChecklistsOnly();
+        await loadChecklistsOnly();
       }
     } catch (err) {
       console.error(err);
+      showToast({
+        type: "error",
+        title: "Kesalahan Jaringan",
+        message: "Terjadi kesalahan saat menghubungi server.",
+      });
     }
   };
 
@@ -380,6 +501,69 @@ function MemberTripContent() {
     return <Bus size={16} />;
   };
 
+  const formatTransportDateTime = (val: string | null | undefined) => {
+    if (!val) return null;
+    try {
+      const trimmed = val.trim();
+      // If it's pure time format (HH:mm or HH:mm:ss)
+      if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+        const parts = trimmed.split(":");
+        return `${parts[0].padStart(2, "0")}:${parts[1].padStart(2, "0")}`;
+      }
+      const d = new Date(trimmed);
+      if (isNaN(d.getTime())) return val;
+
+      const dateStr = d.toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+      const hours = String(d.getHours()).padStart(2, "0");
+      const minutes = String(d.getMinutes()).padStart(2, "0");
+
+      return `${dateStr}, ${hours}:${minutes}`;
+    } catch {
+      return val;
+    }
+  };
+
+  const formatAgendaTime = (timeStr: string | null | undefined) => {
+    if (!timeStr) return null;
+    const str = timeStr.trim();
+    if (str.includes("T")) {
+      try {
+        const d = new Date(str);
+        if (!isNaN(d.getTime())) {
+          const hours = String(d.getHours()).padStart(2, "0");
+          const minutes = String(d.getMinutes()).padStart(2, "0");
+          return `${hours}:${minutes}`;
+        }
+      } catch {
+        // fallback
+      }
+    }
+    const parts = str.split(":");
+    if (parts.length >= 2) {
+      return `${parts[0].padStart(2, "0")}:${parts[1].padStart(2, "0")}`;
+    }
+    return str;
+  };
+
+  const formatDateClean = (dateStr: string | null | undefined) => {
+    if (!dateStr) return "";
+    try {
+      const cleanDate = dateStr.includes("T") ? dateStr.split("T")[0] : dateStr;
+      const d = new Date(`${cleanDate}T00:00:00`);
+      return d.toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+    } catch {
+      return dateStr;
+    }
+  };
+
   // ── LOADING STATE ──────────────────────────────────────────────────────────
   if (isLoading) {
     return (
@@ -431,6 +615,7 @@ function MemberTripContent() {
     0
   );
 
+
   return (
     <div className="min-h-screen bg-[#FDFBF9] text-[#1F2937] pb-16">
       {/* ── TOP HEADER / NAVBAR ──────────────────────────────────────────────── */}
@@ -444,6 +629,17 @@ function MemberTripContent() {
           </Link>
 
           <div className="flex items-center gap-3">
+            {member.role === "admin" && (
+              <Link
+                href={`/dashboard/checklist?tripId=${encodeURIComponent(trip.id)}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-[#EA580C] border border-orange-200 hover:bg-orange-50 transition-colors shadow-2xs"
+                title="Kembali ke master checklist pengelola trip"
+              >
+                <ShieldCheck size={14} />
+                <span className="hidden sm:inline">Master Checklist Admin</span>
+              </Link>
+            )}
+
             <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 border border-orange-200/60">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-xs font-semibold text-orange-950">
@@ -541,7 +737,7 @@ function MemberTripContent() {
             <span>Checklist</span>
             {checklistsData && (
               <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-orange-100 text-[#C2410C]">
-                {checklistsData.summary.completed_personal}/{checklistsData.summary.total_personal}
+                {completedChecklistCount}/{totalChecklistCount}
               </span>
             )}
           </button>
@@ -643,7 +839,7 @@ function MemberTripContent() {
                           <span className="font-semibold text-[#1F2937]">{item.departure || "-"}</span>
                           {item.departure_time && (
                             <span className="text-[11px] text-[#6B7280] block">
-                              {item.departure_time}
+                              {formatTransportDateTime(item.departure_time)}
                             </span>
                           )}
                         </div>
@@ -652,7 +848,9 @@ function MemberTripContent() {
                           <span className="text-[10px] text-[#9CA3AF] block">Tujuan</span>
                           <span className="font-semibold text-[#1F2937]">{item.destination || "-"}</span>
                           {item.arrival_time && (
-                            <span className="text-[11px] text-[#6B7280] block">{item.arrival_time}</span>
+                            <span className="text-[11px] text-[#6B7280] block">
+                              {formatTransportDateTime(item.arrival_time)}
+                            </span>
                           )}
                         </div>
                       </div>
@@ -698,17 +896,13 @@ function MemberTripContent() {
                             {agenda.date && (
                               <span className="flex items-center gap-1 font-medium">
                                 <Calendar size={12} className="text-[#F97316]" />
-                                {new Date(agenda.date).toLocaleDateString("id-ID", {
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })}
+                                {formatDateClean(agenda.date)}
                               </span>
                             )}
                             {agenda.time && (
                               <span className="flex items-center gap-1 font-mono font-medium">
                                 <Clock size={12} className="text-[#F97316]" />
-                                {agenda.time}
+                                {formatAgendaTime(agenda.time)}
                               </span>
                             )}
                           </div>
@@ -800,110 +994,148 @@ function MemberTripContent() {
           </div>
         )}
 
-        {/* ── TAB 2: CHECKLISTS (ADMIN REFERENCE & PERSONAL 5-ITEM) ───────────── */}
+        {/* ── TAB 2: UNIFIED CHECKLIST (SHARED & PERSONAL INDIVIDUAL PROGRESS) ───────────── */}
         {activeTab === "checklists" && checklistsData && (
           <div className="space-y-6">
-            {/* 1. Admin Reference Checklist (Shared, Read-Only for member) */}
-            <div className="p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-[#F3F4F6]">
-                <div>
-                  <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-1.5">
-                    <Lock size={14} className="text-amber-500" />
-                    <span>Checklist Referensi Admin / Tim</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                      Read-Only
-                    </span>
-                  </h3>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
-                    Daftar persiapan bersama yang ditetapkan oleh pengelola perjalanan.
-                  </p>
+            {/* 1. Progress Stat Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {/* Total Kebutuhan */}
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-2xs">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] sm:text-xs font-semibold text-[#6B7280]">Total Kebutuhan</span>
+                  <div className="w-8 h-8 rounded-lg bg-orange-50 text-[#F97316] flex items-center justify-center border border-orange-100">
+                    <CheckSquare size={16} />
+                  </div>
                 </div>
-                <span className="text-xs font-bold text-[#9CA3AF]">
-                  {checklistsData.admin_checklists.length} Item
-                </span>
+                <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
+                  {totalChecklistCount}
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-[#6B7280] mt-1">
+                  Trip & persiapan pribadi
+                </p>
               </div>
 
-              {checklistsData.admin_checklists.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[#9CA3AF]">
-                  Belum ada checklist referensi bersama dari pengelola trip.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {checklistsData.admin_checklists.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-3 rounded-xl bg-[#FAFAFA] border border-gray-200/80 flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
-                        <span className="text-xs font-medium text-[#374151] truncate">
-                          {item.item}
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-gray-400 italic shrink-0">Panduan</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* 2. Personal Member Checklist (Max 5 items, Interactive) */}
-            <div className="p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#F3F4F6]">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-1.5">
-                      <CheckSquare size={16} className="text-[#F97316]" />
-                      <span>Checklist Pribadimu</span>
-                    </h3>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-xs font-bold border ${
-                        checklistsData.summary.total_personal >= 5
-                          ? "bg-red-50 text-red-700 border-red-200"
-                          : "bg-orange-50 text-[#C2410C] border-orange-200"
-                      }`}
-                    >
-                      {checklistsData.summary.total_personal}/5 Item
-                    </span>
+              {/* Selesai Disiapkan */}
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-2xs">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] sm:text-xs font-semibold text-[#6B7280]">Selesai Disiapkan</span>
+                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
+                    <CheckCircle2 size={16} />
                   </div>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
-                    Susun hingga 5 perlengkapan atau persiapan pribadimu untuk perjalanan ini.
-                  </p>
                 </div>
+                <p className="text-xl sm:text-2xl font-bold text-emerald-600 tracking-tight">
+                  {completedChecklistCount}
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-emerald-700 font-medium mt-1">
+                  Sudah siap dibawa
+                </p>
+              </div>
 
+              {/* Belum Disiapkan */}
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-2xs">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] sm:text-xs font-semibold text-[#6B7280]">Belum Disiapkan</span>
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
+                    <Clock size={16} />
+                  </div>
+                </div>
+                <p className="text-xl sm:text-2xl font-bold text-amber-600 tracking-tight">
+                  {pendingChecklistCount}
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-amber-700 font-medium mt-1">
+                  Perlu disiapkan
+                </p>
+              </div>
+
+              {/* Kesiapan Perjalanan */}
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-2xs">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] sm:text-xs font-semibold text-[#6B7280]">Kesiapan</span>
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                      progressChecklistPercent === 100
+                        ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                        : progressChecklistPercent > 50
+                        ? "bg-orange-50 text-orange-700 border-orange-200"
+                        : "bg-gray-100 text-gray-700 border-gray-200"
+                    }`}
+                  >
+                    {progressChecklistPercent === 100
+                      ? "Lengkap"
+                      : progressChecklistPercent > 50
+                      ? "Hampir Siap"
+                      : "Awal"}
+                  </span>
+                </div>
+                <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
+                  {progressChecklistPercent}%
+                </p>
                 {/* Progress bar */}
-                <div className="w-full sm:w-36 bg-gray-100 rounded-full h-2 overflow-hidden">
+                <div className="w-full bg-gray-100 rounded-full h-2 mt-2 overflow-hidden">
                   <div
-                    className="bg-[#F97316] h-full transition-all duration-300"
-                    style={{
-                      width: `${(checklistsData.summary.completed_personal / (checklistsData.summary.total_personal || 1)) * 100}%`,
-                    }}
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      progressChecklistPercent === 100
+                        ? "bg-emerald-500"
+                        : progressChecklistPercent > 50
+                        ? "bg-[#F97316]"
+                        : "bg-amber-500"
+                    }`}
+                    style={{ width: `${Math.min(progressChecklistPercent, 100)}%` }}
                   />
                 </div>
               </div>
+            </div>
 
-              {/* Add Personal Checklist Form */}
+            {/* 2. Personal Checklist Add Form Card with Quota 0/5 */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-gray-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100 shrink-0">
+                    <User size={16} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-[#1F2937]">Checklist Tambahan Pribadi</h3>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                          personalChecklistCount >= 5
+                            ? "bg-red-50 text-red-700 border-red-200"
+                            : "bg-purple-50 text-purple-700 border-purple-200"
+                        }`}
+                      >
+                        {personalChecklistCount}/5 Item Pribadi
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#6B7280]">
+                      Tambah perlengkapan khusus untuk kebutuhanmu sendiri (maks. 5 item).
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Form Input */}
               <form onSubmit={handleAddChecklist} className="space-y-2">
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
-                    disabled={isAddingChecklist || checklistsData.summary.total_personal >= 5}
+                    disabled={isAddingChecklist || personalChecklistCount >= 5}
                     value={newChecklistItem}
                     onChange={(e) => {
                       setNewChecklistItem(e.target.value);
                       if (checklistError) setChecklistError(null);
                     }}
                     placeholder={
-                      checklistsData.summary.total_personal >= 5
-                        ? "Batas maksimal 5 item tercapai"
+                      personalChecklistCount >= 5
+                        ? "Batas maksimal 5 item pribadi tercapai"
                         : "Tambah persiapan pribadi (contoh: Obat pribadi, Jaket tebal)..."
                     }
-                    className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:border-[#F97316] focus:outline-none disabled:bg-gray-50 disabled:cursor-not-allowed transition-colors"
+                    className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:bg-gray-100 disabled:cursor-not-allowed transition-all"
+                    maxLength={255}
                   />
                   <button
                     type="submit"
-                    disabled={isAddingChecklist || checklistsData.summary.total_personal >= 5}
-                    className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#F97316] hover:bg-[#EA580C] rounded-xl transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed shrink-0 cursor-pointer shadow-xs"
+                    disabled={isAddingChecklist || personalChecklistCount >= 5 || !newChecklistItem.trim()}
+                    className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#F97316] hover:bg-[#EA580C] rounded-xl transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed shrink-0 cursor-pointer shadow-2xs"
                   >
                     {isAddingChecklist ? (
                       <Loader2 size={15} className="animate-spin" />
@@ -920,60 +1152,158 @@ function MemberTripContent() {
                   </p>
                 )}
               </form>
+            </div>
 
-              {/* List of Personal Checklists */}
-              {checklistsData.personal_checklists.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#9CA3AF] border border-dashed border-[#E5E7EB] rounded-xl">
-                  Belum ada checklist pribadi. Masukkan item di atas untuk mulai menyusun persiapanmu.
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {checklistsData.personal_checklists.map((item) => (
+            {/* 3. Filter Tabs Toolbar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-1.5 bg-gray-100/80 p-1 rounded-xl self-start">
+                <button
+                  type="button"
+                  onClick={() => setChecklistFilter("all")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    checklistFilter === "all"
+                      ? "bg-white text-[#1F2937] shadow-xs"
+                      : "text-[#6B7280] hover:text-[#1F2937]"
+                  }`}
+                >
+                  Semua ({totalChecklistCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChecklistFilter("pending")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    checklistFilter === "pending"
+                      ? "bg-white text-amber-700 shadow-xs"
+                      : "text-[#6B7280] hover:text-[#1F2937]"
+                  }`}
+                >
+                  Belum Selesai ({pendingChecklistCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChecklistFilter("completed")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    checklistFilter === "completed"
+                      ? "bg-white text-emerald-700 shadow-xs"
+                      : "text-[#6B7280] hover:text-[#1F2937]"
+                  }`}
+                >
+                  Selesai ({completedChecklistCount})
+                </button>
+              </div>
+
+              <div className="text-xs text-[#6B7280] flex items-center gap-3">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                  <span>Kebutuhan Trip</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
+                  <span>Pribadi</span>
+                </span>
+              </div>
+            </div>
+
+            {/* 4. Unified Checklist Items List */}
+            {filteredChecklistItems.length === 0 ? (
+              <div className="py-12 text-center text-xs text-[#6B7280] bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-2xs space-y-2">
+                <CheckSquare size={28} className="mx-auto text-gray-300 mb-1" />
+                <p className="font-semibold text-[#374151]">
+                  {checklistFilter === "pending"
+                    ? "Semua item pada daftar ini telah selesai disiapkan! 🎉"
+                    : checklistFilter === "completed"
+                    ? "Belum ada item yang dicentang selesai."
+                    : "Belum ada item checklist pada perjalanan ini."}
+                </p>
+                <p className="text-[11px] text-[#9CA3AF]">
+                  {checklistFilter === "all"
+                    ? "Checklist trip dari admin atau item pribadimu akan muncul di sini."
+                    : "Ganti filter di atas untuk melihat item lainnya."}
+                </p>
+              </div>
+            ) : (
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden shadow-2xs divide-y divide-gray-100">
+                {filteredChecklistItems.map((item) => {
+                  const isToggling = togglingChecklistIds.has(item.id);
+                  const isTripSource = item.source === "trip";
+
+                  return (
                     <div
                       key={item.id}
-                      className={`p-3 rounded-xl border transition-all flex items-center justify-between gap-3 ${
-                        item.is_completed
-                          ? "bg-emerald-50/40 border-emerald-200/80"
-                          : "bg-white border-gray-200/80 hover:border-gray-300"
+                      className={`p-3.5 sm:p-4 flex items-center justify-between gap-3 transition-colors ${
+                        item.is_completed ? "bg-gray-50/60" : "bg-white hover:bg-orange-50/20"
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => handleToggleChecklist(item.id, item.is_completed)}
-                        className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer group"
-                      >
-                        {item.is_completed ? (
-                          <CheckCircle2 size={18} className="text-emerald-500 shrink-0" />
-                        ) : (
-                          <Circle
-                            size={18}
-                            className="text-gray-300 group-hover:text-[#F97316] shrink-0 transition-colors"
-                          />
-                        )}
-                        <span
-                          className={`text-xs sm:text-sm font-medium transition-colors truncate ${
+                      {/* Checkbox & Item info */}
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        {/* Checkbox button */}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleChecklist(item)}
+                          disabled={isToggling}
+                          aria-label={item.is_completed ? "Tandai belum selesai" : "Tandai selesai"}
+                          className={`w-5 h-5 rounded-lg flex items-center justify-center border transition-all shrink-0 cursor-pointer ${
                             item.is_completed
-                              ? "line-through text-gray-400"
-                              : "text-[#1F2937]"
-                          }`}
+                              ? "bg-emerald-500 border-emerald-500 text-white shadow-2xs"
+                              : "border-gray-300 hover:border-[#F97316] bg-white"
+                          } ${isToggling ? "opacity-50" : ""}`}
                         >
-                          {item.item}
-                        </span>
-                      </button>
+                          {isToggling ? (
+                            <Loader2 size={12} className="animate-spin text-current" />
+                          ) : item.is_completed ? (
+                            <Check size={13} strokeWidth={3} />
+                          ) : null}
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteChecklist(item.id, item.item)}
-                        className="text-gray-400 hover:text-red-500 p-1 rounded-md transition-colors cursor-pointer"
-                        title="Hapus checklist pribadi"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                        {/* Item text & Source label */}
+                        <div
+                          onClick={() => handleToggleChecklist(item)}
+                          className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 flex-1 min-w-0 cursor-pointer select-none"
+                        >
+                          <span
+                            className={`text-xs sm:text-sm font-semibold truncate transition-colors ${
+                              item.is_completed
+                                ? "line-through text-gray-400 font-normal"
+                                : "text-[#1F2937]"
+                            }`}
+                          >
+                            {item.item}
+                          </span>
+
+                          <span className="shrink-0 self-start sm:self-auto">
+                            {isTripSource ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                <Users size={10} />
+                                <span>Kebutuhan Trip</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                                <User size={10} />
+                                <span>Pribadi</span>
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Actions: Delete only for personal items */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!isTripSource ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteChecklist(item.id, item.item)}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                            title="Hapus item checklist pribadi"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 

@@ -94,17 +94,28 @@ export interface MemberChecklistItem {
   member_id?: string | null;
   item: string;
   is_completed: boolean;
+  source?: "trip" | "personal";
+}
+
+export interface MemberChecklistSummary {
+  total_items: number;
+  completed_items: number;
+  pending_items: number;
+  progress_percentage: number;
+  personal_count: number;
+  max_personal: number;
+  can_add_personal: boolean;
+  // Backward compatibility
+  total_personal?: number;
+  completed_personal?: number;
+  can_add?: boolean;
 }
 
 export interface MemberChecklistsData {
+  items: MemberChecklistItem[];
+  summary: MemberChecklistSummary;
   admin_checklists: MemberChecklistItem[];
   personal_checklists: MemberChecklistItem[];
-  summary: {
-    total_personal: number;
-    completed_personal: number;
-    max_personal: number;
-    can_add: boolean;
-  };
 }
 
 export interface MemberExpenseItem {
@@ -210,21 +221,33 @@ export async function getMemberTripWithApi(memberToken: string): Promise<{
 }
 
 /**
- * Fetches admin reference checklists and member's own personal checklists
+ * Fetches admin reference checklists and member's own personal checklists (unified)
  */
-export async function getMemberChecklistsWithApi(memberToken: string): Promise<{
+export async function getMemberChecklistsWithApi(
+  memberToken: string,
+  tripId?: string
+): Promise<{
   success: boolean;
   statusCode?: number;
   data?: MemberChecklistsData;
   error?: string;
 }> {
   try {
-    const res = await fetch(`${API_URL}/member/checklists`, {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${memberToken}`,
+      "X-Member-Token": memberToken,
+    };
+    if (tripId) {
+      headers["X-Trip-Id"] = tripId;
+    }
+
+    const url = tripId
+      ? `${API_URL}/member/checklists?trip_id=${encodeURIComponent(tripId)}`
+      : `${API_URL}/member/checklists`;
+
+    const res = await fetch(url, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${memberToken}`,
-        "X-Member-Token": memberToken,
-      },
+      headers,
       cache: "no-store",
     });
 
@@ -237,17 +260,26 @@ export async function getMemberChecklistsWithApi(memberToken: string): Promise<{
       };
     }
 
+    const adminChecklists: MemberChecklistItem[] = data.admin_checklists || [];
+    const personalChecklists: MemberChecklistItem[] = data.personal_checklists || [];
+    const items: MemberChecklistItem[] =
+      data.items || [...adminChecklists, ...personalChecklists];
+
     return {
       success: true,
       statusCode: 200,
       data: {
-        admin_checklists: data.admin_checklists || [],
-        personal_checklists: data.personal_checklists || [],
+        items,
+        admin_checklists: adminChecklists,
+        personal_checklists: personalChecklists,
         summary: data.summary || {
-          total_personal: 0,
-          completed_personal: 0,
+          total_items: items.length,
+          completed_items: items.filter((i) => i.is_completed).length,
+          pending_items: items.filter((i) => !i.is_completed).length,
+          progress_percentage: 0,
+          personal_count: personalChecklists.length,
           max_personal: 5,
-          can_add: true,
+          can_add_personal: personalChecklists.length < 5,
         },
       },
     };
@@ -266,7 +298,8 @@ export async function getMemberChecklistsWithApi(memberToken: string): Promise<{
  */
 export async function createMemberChecklistWithApi(
   memberToken: string,
-  input: { item: string; is_completed?: boolean }
+  input: { item: string; is_completed?: boolean },
+  tripId?: string
 ): Promise<{
   success: boolean;
   statusCode?: number;
@@ -274,13 +307,22 @@ export async function createMemberChecklistWithApi(
   error?: string;
 }> {
   try {
-    const res = await fetch(`${API_URL}/member/checklists`, {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${memberToken}`,
+      "X-Member-Token": memberToken,
+    };
+    if (tripId) {
+      headers["X-Trip-Id"] = tripId;
+    }
+
+    const url = tripId
+      ? `${API_URL}/member/checklists?trip_id=${encodeURIComponent(tripId)}`
+      : `${API_URL}/member/checklists`;
+
+    const res = await fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${memberToken}`,
-        "X-Member-Token": memberToken,
-      },
+      headers,
       body: JSON.stringify(input),
       cache: "no-store",
     });
@@ -310,12 +352,13 @@ export async function createMemberChecklistWithApi(
 }
 
 /**
- * Updates a member's personal checklist item (toggle completed or edit text)
+ * Updates a checklist item (toggle completed or edit text)
  */
 export async function updateMemberChecklistWithApi(
   memberToken: string,
   checklistId: string,
-  input: { item?: string; is_completed?: boolean }
+  input: { item?: string; is_completed?: boolean },
+  tripId?: string
 ): Promise<{
   success: boolean;
   statusCode?: number;
@@ -323,13 +366,22 @@ export async function updateMemberChecklistWithApi(
   error?: string;
 }> {
   try {
-    const res = await fetch(`${API_URL}/member/checklists/${encodeURIComponent(checklistId)}`, {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${memberToken}`,
+      "X-Member-Token": memberToken,
+    };
+    if (tripId) {
+      headers["X-Trip-Id"] = tripId;
+    }
+
+    const url = tripId
+      ? `${API_URL}/member/checklists/${encodeURIComponent(checklistId)}?trip_id=${encodeURIComponent(tripId)}`
+      : `${API_URL}/member/checklists/${encodeURIComponent(checklistId)}`;
+
+    const res = await fetch(url, {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${memberToken}`,
-        "X-Member-Token": memberToken,
-      },
+      headers,
       body: JSON.stringify(input),
       cache: "no-store",
     });
@@ -339,7 +391,7 @@ export async function updateMemberChecklistWithApi(
       return {
         success: false,
         statusCode: res.status,
-        error: data.message || "Gagal memperbarui checklist pribadi.",
+        error: data.message || "Gagal memperbarui checklist.",
       };
     }
 
@@ -363,19 +415,30 @@ export async function updateMemberChecklistWithApi(
  */
 export async function deleteMemberChecklistWithApi(
   memberToken: string,
-  checklistId: string
+  checklistId: string,
+  tripId?: string
 ): Promise<{
   success: boolean;
   statusCode?: number;
+  message?: string;
   error?: string;
 }> {
   try {
-    const res = await fetch(`${API_URL}/member/checklists/${encodeURIComponent(checklistId)}`, {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${memberToken}`,
+      "X-Member-Token": memberToken,
+    };
+    if (tripId) {
+      headers["X-Trip-Id"] = tripId;
+    }
+
+    const url = tripId
+      ? `${API_URL}/member/checklists/${encodeURIComponent(checklistId)}?trip_id=${encodeURIComponent(tripId)}`
+      : `${API_URL}/member/checklists/${encodeURIComponent(checklistId)}`;
+
+    const res = await fetch(url, {
       method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${memberToken}`,
-        "X-Member-Token": memberToken,
-      },
+      headers,
       cache: "no-store",
     });
 
@@ -391,6 +454,7 @@ export async function deleteMemberChecklistWithApi(
     return {
       success: true,
       statusCode: 200,
+      message: data.message,
     };
   } catch (err) {
     console.error("[Members] Connection error deleting checklist:", err);

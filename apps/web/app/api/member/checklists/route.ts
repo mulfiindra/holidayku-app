@@ -7,19 +7,23 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const cookieStore = await cookies();
-    const cookieToken = cookieStore.get("holidayku_member_session")?.value;
+    const memberCookie = cookieStore.get("holidayku_member_session")?.value;
+    const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || cookieToken;
+    const token = bearerToken || memberCookie || adminCookie;
 
     if (!token) {
       return NextResponse.json(
-        { status: "error", message: "Sesi member tidak valid atau telah berakhir." },
+        { status: "error", message: "Sesi tidak valid atau telah berakhir." },
         { status: 401 }
       );
     }
 
-    const result = await getMemberChecklistsWithApi(token);
+    const searchParams = req.nextUrl.searchParams;
+    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || req.headers.get("x-trip-id") || undefined;
+
+    const result = await getMemberChecklistsWithApi(token, tripId);
 
     if (!result.success || !result.data) {
       return NextResponse.json(
@@ -30,6 +34,7 @@ export async function GET(req: NextRequest) {
 
     const response = NextResponse.json({
       status: "success",
+      items: result.data.items,
       admin_checklists: result.data.admin_checklists,
       personal_checklists: result.data.personal_checklists,
       summary: result.data.summary,
@@ -50,14 +55,15 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const cookieStore = await cookies();
-    const cookieToken = cookieStore.get("holidayku_member_session")?.value;
+    const memberCookie = cookieStore.get("holidayku_member_session")?.value;
+    const adminCookie = cookieStore.get("holidayku_session")?.value;
     const authHeader = req.headers.get("authorization");
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : undefined;
-    const token = bearerToken || cookieToken;
+    const token = bearerToken || memberCookie || adminCookie;
 
     if (!token) {
       return NextResponse.json(
-        { status: "error", message: "Sesi member tidak valid atau telah berakhir." },
+        { status: "error", message: "Sesi tidak valid atau telah berakhir." },
         { status: 401 }
       );
     }
@@ -72,10 +78,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await createMemberChecklistWithApi(token, {
-      item: String(item).trim(),
-      is_completed: Boolean(is_completed ?? false),
-    });
+    const searchParams = req.nextUrl.searchParams;
+    const tripId = searchParams.get("trip_id") || searchParams.get("tripId") || body.trip_id || body.tripId || req.headers.get("x-trip-id") || undefined;
+
+    const result = await createMemberChecklistWithApi(
+      token,
+      {
+        item: String(item).trim(),
+        is_completed: Boolean(is_completed ?? false),
+      },
+      tripId
+    );
 
     if (!result.success) {
       return NextResponse.json(

@@ -4,8 +4,6 @@ import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import {
   CheckSquare,
-  CheckCircle2,
-  Clock,
   Plus,
   Edit2,
   Trash2,
@@ -23,9 +21,11 @@ import {
   Search,
   Check,
   Sparkles,
+  ExternalLink,
+  ShieldCheck,
 } from "lucide-react";
 import type { Trip } from "@/lib/trips";
-import type { ChecklistItem, ChecklistSummary } from "@/lib/checklists";
+import type { ChecklistItem } from "@/lib/checklists";
 import { useToast } from "@/context/ToastContext";
 
 const QUICK_SUGGESTIONS = [
@@ -49,15 +49,14 @@ export default function ChecklistPage() {
   const [selectedTripId, setSelectedTripId] = useState<string>("");
   const [isLoadingTrips, setIsLoadingTrips] = useState(true);
   const [tripsError, setTripsError] = useState<string | null>(null);
+  const [adminMemberCode, setAdminMemberCode] = useState<string | null>(null);
 
-  // Checklist items & summary state
+  // Master checklist items state
   const [checklists, setChecklists] = useState<ChecklistItem[]>([]);
-  const [summary, setSummary] = useState<ChecklistSummary | null>(null);
   const [isLoadingItems, setIsLoadingItems] = useState(false);
   const [itemsError, setItemsError] = useState<string | null>(null);
 
-  // Filters & search state
-  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "completed">("all");
+  // Search state
   const [searchQuery, setSearchQuery] = useState("");
 
   // Quick inline add state
@@ -68,7 +67,6 @@ export default function ChecklistPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ChecklistItem | null>(null);
   const [formItemName, setFormItemName] = useState("");
-  const [formIsCompleted, setFormIsCompleted] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -76,9 +74,6 @@ export default function ChecklistPage() {
   const [itemToDelete, setItemToDelete] = useState<ChecklistItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  // Track toggling IDs for spinner feedback
-  const [togglingIds, setTogglingIds] = useState<Set<string>>(new Set());
 
   const formatDateShort = (dateStr: string) => {
     try {
@@ -136,7 +131,7 @@ export default function ChecklistPage() {
     return trips.find((t) => t.id === selectedTripId) || null;
   }, [trips, selectedTripId]);
 
-  // 2. Fetch checklist items when selected trip changes
+  // 2. Fetch master checklist items when selected trip changes
   const fetchChecklists = async (tripId: string) => {
     if (!tripId) return;
     setIsLoadingItems(true);
@@ -149,12 +144,10 @@ export default function ChecklistPage() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setItemsError(data.message || "Gagal memuat daftar checklist.");
+        setItemsError(data.message || "Gagal memuat daftar master checklist.");
         setChecklists([]);
-        setSummary(null);
       } else {
         setChecklists(data.data || []);
-        setSummary(data.summary || null);
       }
     } catch (err) {
       console.error("[Fetch Checklists Error]", err);
@@ -164,96 +157,40 @@ export default function ChecklistPage() {
     }
   };
 
+  // 3. Fetch trip details to retrieve Admin's member code for direct personal checklist access
+  const fetchTripDetails = async (tripId: string) => {
+    try {
+      const res = await fetch(`/api/trips/${encodeURIComponent(tripId)}`, {
+        headers: { "Cache-Control": "no-cache" },
+      });
+      const data = await res.json();
+      if (res.ok && data.status === "success" && data.data?.members) {
+        const adminM = data.data.members.find((m: any) => m.role === "admin");
+        if (adminM?.member_code) {
+          setAdminMemberCode(adminM.member_code);
+        } else {
+          setAdminMemberCode(null);
+        }
+      }
+    } catch (err) {
+      console.error("[Fetch Trip Detail Error]", err);
+    }
+  };
+
   useEffect(() => {
     if (selectedTripId) {
       fetchChecklists(selectedTripId);
-      setStatusFilter("all");
+      fetchTripDetails(selectedTripId);
       setSearchQuery("");
     }
   }, [selectedTripId]);
 
-  // Filtered and searched items
+  // Filtered master items by search query
   const filteredItems = useMemo(() => {
-    return checklists.filter((item) => {
-      // Status filter
-      if (statusFilter === "pending" && item.is_completed) return false;
-      if (statusFilter === "completed" && !item.is_completed) return false;
-
-      // Search query
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        return item.item.toLowerCase().includes(q);
-      }
-
-      return true;
-    });
-  }, [checklists, statusFilter, searchQuery]);
-
-  // ── Toggle Checkbox Status (Optimistic with revert on error) ──
-  const handleToggleStatus = async (item: ChecklistItem) => {
-    if (!selectedTrip) return;
-
-    const nextCompleted = !item.is_completed;
-    const prevChecklists = [...checklists];
-
-    // Optimistic UI update
-    setChecklists((prev) =>
-      prev.map((c) => (c.id === item.id ? { ...c, is_completed: nextCompleted } : c))
-    );
-
-    // Track loading state for this item
-    setTogglingIds((prev) => new Set(prev).add(item.id));
-
-    try {
-      const res = await fetch(
-        `/api/trips/${encodeURIComponent(selectedTrip.id)}/checklists/${encodeURIComponent(item.id)}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ is_completed: nextCompleted }),
-        }
-      );
-      const data = await res.json();
-
-      if (!res.ok || data.status !== "success") {
-        // Revert
-        setChecklists(prevChecklists);
-        showToast({
-          message: data.message || "Gagal memperbarui status checklist.",
-          type: "error",
-        });
-      } else {
-        // Update summary stats smoothly
-        setSummary((prev) => {
-          if (!prev) return null;
-          const newCompleted = nextCompleted
-            ? prev.completed_items + 1
-            : prev.completed_items - 1;
-          const newPending = prev.total_items - newCompleted;
-          const newPercentage =
-            prev.total_items > 0
-              ? Number(((newCompleted / prev.total_items) * 100).toFixed(1))
-              : 0;
-          return {
-            ...prev,
-            completed_items: newCompleted,
-            pending_items: newPending,
-            progress_percentage: newPercentage,
-          };
-        });
-      }
-    } catch (err) {
-      console.error("[Toggle Checklist Error]", err);
-      setChecklists(prevChecklists);
-      showToast({ message: "Terjadi kesalahan koneksi.", type: "error" });
-    } finally {
-      setTogglingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(item.id);
-        return next;
-      });
-    }
-  };
+    if (!searchQuery.trim()) return checklists;
+    const q = searchQuery.toLowerCase().trim();
+    return checklists.filter((item) => item.item.toLowerCase().includes(q));
+  }, [checklists, searchQuery]);
 
   // ── Quick Add (Direct input or Suggestion click) ──
   const handleQuickAdd = async (textToAdd?: string) => {
@@ -268,15 +205,15 @@ export default function ChecklistPage() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ item: name, is_completed: false }),
+          body: JSON.stringify({ item: name }),
         }
       );
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        showToast({ message: data.message || "Gagal menambahkan item.", type: "error" });
+        showToast({ message: data.message || "Gagal menambahkan item master.", type: "error" });
       } else {
-        showToast({ message: "Item checklist berhasil ditambahkan.", type: "success" });
+        showToast({ message: "Item master checklist berhasil ditambahkan.", type: "success" });
         setQuickInput("");
         await fetchChecklists(selectedTrip.id);
       }
@@ -292,7 +229,6 @@ export default function ChecklistPage() {
   const handleOpenAdd = () => {
     setEditingItem(null);
     setFormItemName("");
-    setFormIsCompleted(false);
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -301,7 +237,6 @@ export default function ChecklistPage() {
   const handleOpenEdit = (item: ChecklistItem) => {
     setEditingItem(item);
     setFormItemName(item.item);
-    setFormIsCompleted(item.is_completed);
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -333,10 +268,7 @@ export default function ChecklistPage() {
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              item: trimmed,
-              is_completed: formIsCompleted,
-            }),
+            body: JSON.stringify({ item: trimmed }),
           }
         );
         const data = await res.json();
@@ -345,7 +277,7 @@ export default function ChecklistPage() {
           setFormError(data.message || "Gagal memperbarui item checklist.");
           showToast({ message: data.message || "Gagal memperbarui item.", type: "error" });
         } else {
-          showToast({ message: "Item checklist berhasil diperbarui.", type: "success" });
+          showToast({ message: "Item master checklist berhasil diperbarui.", type: "success" });
           setIsModalOpen(false);
           await fetchChecklists(selectedTrip.id);
         }
@@ -356,10 +288,7 @@ export default function ChecklistPage() {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              item: trimmed,
-              is_completed: formIsCompleted,
-            }),
+            body: JSON.stringify({ item: trimmed }),
           }
         );
         const data = await res.json();
@@ -368,7 +297,7 @@ export default function ChecklistPage() {
           setFormError(data.message || "Gagal menambahkan item checklist.");
           showToast({ message: data.message || "Gagal menambahkan item.", type: "error" });
         } else {
-          showToast({ message: "Item checklist berhasil ditambahkan.", type: "success" });
+          showToast({ message: "Item master checklist berhasil ditambahkan.", type: "success" });
           setIsModalOpen(false);
           await fetchChecklists(selectedTrip.id);
         }
@@ -400,7 +329,7 @@ export default function ChecklistPage() {
         setDeleteError(data.message || "Gagal menghapus item checklist.");
         showToast({ message: data.message || "Gagal menghapus item.", type: "error" });
       } else {
-        showToast({ message: "Item checklist berhasil dihapus.", type: "success" });
+        showToast({ message: "Item master checklist berhasil dihapus.", type: "success" });
         setItemToDelete(null);
         await fetchChecklists(selectedTrip.id);
       }
@@ -413,16 +342,6 @@ export default function ChecklistPage() {
     }
   };
 
-  // Stats calculation
-  const totalCount = summary?.total_items ?? checklists.length;
-  const completedCount =
-    summary?.completed_items ?? checklists.filter((i) => i.is_completed).length;
-  const pendingCount =
-    summary?.pending_items ?? totalCount - completedCount;
-  const progressPercent =
-    summary?.progress_percentage ??
-    (totalCount > 0 ? Number(((completedCount / totalCount) * 100).toFixed(1)) : 0);
-
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* ── TOP HEADER ─────────────────────────────────────────────────── */}
@@ -434,24 +353,36 @@ export default function ChecklistPage() {
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-[#1F2937]">
-                Packing & Trip Checklist
+                Master Checklist Trip
               </h1>
               <p className="text-xs sm:text-sm text-[#6B7280]">
-                Susun daftar perlengkapan dan persiapan liburanmu agar tidak ada yang tertinggal.
+                Kelola daftar kebutuhan bersama untuk seluruh peserta. Progres persiapan diisi oleh masing-masing peserta.
               </p>
             </div>
           </div>
         </div>
 
         {selectedTrip && (
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {adminMemberCode && (
+              <Link
+                href={`/member-trip/${encodeURIComponent(adminMemberCode)}?tab=checklists`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#EA580C] border border-orange-200 text-xs sm:text-sm font-semibold transition-all shadow-2xs"
+                title="Buka checklist pribadi Anda sebagai peserta trip ini"
+              >
+                <CheckSquare size={15} />
+                <span>Checklist Pribadi Saya</span>
+                <ExternalLink size={13} className="opacity-70" />
+              </Link>
+            )}
+
             <button
               type="button"
               onClick={handleOpenAdd}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs cursor-pointer"
             >
               <Plus size={16} />
-              <span>Tambah Item</span>
+              <span>Tambah Item Master</span>
             </button>
           </div>
         )}
@@ -472,7 +403,7 @@ export default function ChecklistPage() {
           <p className="text-xs sm:text-sm text-red-700 font-medium mb-3">{tripsError}</p>
           <button
             onClick={fetchTrips}
-            className="px-4 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors"
+            className="px-4 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors cursor-pointer"
           >
             Coba Lagi
           </button>
@@ -561,92 +492,40 @@ export default function ChecklistPage() {
       {/* ── CHECKLIST CONTENT FOR SELECTED TRIP ────────────────────────── */}
       {selectedTrip && (
         <div className="space-y-6">
-          {/* ── PROGRESS STAT CARDS ──────────────────────────────────────── */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* 1. Total Kebutuhan */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Total Kebutuhan</span>
-                <div className="w-9 h-9 rounded-xl bg-orange-50 text-[#F97316] flex items-center justify-center border border-orange-100">
-                  <CheckSquare size={18} />
+          {/* ── MASTER INFORMATION BANNER ─────────────────────────────────── */}
+          <div className="bg-linear-to-r from-orange-50/70 via-white to-amber-50/50 rounded-2xl border border-orange-200/80 p-5 shadow-2xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-orange-100/80 text-[#EA580C] flex items-center justify-center shrink-0 border border-orange-200">
+                  <ShieldCheck size={20} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm sm:text-base font-bold text-[#1F2937]">
+                      Master Kebutuhan Bersama
+                    </h3>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#F97316] text-white">
+                      {checklists.length} Item
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#6B7280] mt-1 leading-relaxed max-w-2xl">
+                    Item di bawah ini adalah master persiapan wajib yang akan tampil di halaman seluruh peserta trip. 
+                    Setiap peserta memiliki daftar progres individual masing-masing.
+                  </p>
                 </div>
               </div>
-              <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
-                {isLoadingItems ? "..." : totalCount}
-              </p>
-              <p className="text-[11px] text-[#6B7280] mt-1.5">
-                Barang & persiapan perjalanan
-              </p>
-            </div>
 
-            {/* 2. Selesai Disiapkan */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Selesai Disiapkan</span>
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-                  <CheckCircle2 size={18} />
+              {adminMemberCode && (
+                <div className="shrink-0 flex items-center gap-2">
+                  <Link
+                    href={`/member-trip/${encodeURIComponent(adminMemberCode)}?tab=checklists`}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-orange-50 border border-orange-300 text-[#EA580C] text-xs font-bold shadow-2xs transition-all"
+                  >
+                    <span>Buka Checklist Pribadi Anda</span>
+                    <ExternalLink size={13} />
+                  </Link>
                 </div>
-              </div>
-              <p className="text-xl sm:text-2xl font-bold text-emerald-600 tracking-tight">
-                {isLoadingItems ? "..." : completedCount}
-              </p>
-              <p className="text-[11px] text-emerald-700 font-medium mt-1.5">
-                Sudah dicek & dimasukkan tas
-              </p>
-            </div>
-
-            {/* 3. Belum Disiapkan */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Belum Disiapkan</span>
-                <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
-                  <Clock size={18} />
-                </div>
-              </div>
-              <p className="text-xl sm:text-2xl font-bold text-amber-600 tracking-tight">
-                {isLoadingItems ? "..." : pendingCount}
-              </p>
-              <p className="text-[11px] text-amber-700 font-medium mt-1.5">
-                Perlu disiapkan sebelum berangkat
-              </p>
-            </div>
-
-            {/* 4. Kesiapan Perjalanan */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Kesiapan</span>
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
-                    progressPercent === 100
-                      ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                      : progressPercent > 50
-                      ? "bg-orange-50 text-orange-700 border-orange-200"
-                      : "bg-gray-100 text-gray-700 border-gray-200"
-                  }`}
-                >
-                  {progressPercent === 100
-                    ? "Siap Berangkat"
-                    : progressPercent > 50
-                    ? "Hampir Lengkap"
-                    : "Persiapan Awal"}
-                </span>
-              </div>
-              <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
-                {isLoadingItems ? "..." : `${progressPercent}%`}
-              </p>
-              {/* Progress bar */}
-              <div className="w-full bg-gray-100 rounded-full h-2 mt-2.5 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    progressPercent === 100
-                      ? "bg-emerald-500"
-                      : progressPercent > 50
-                      ? "bg-[#F97316]"
-                      : "bg-amber-500"
-                  }`}
-                  style={{ width: `${Math.min(progressPercent, 100)}%` }}
-                />
-              </div>
+              )}
             </div>
           </div>
 
@@ -664,7 +543,7 @@ export default function ChecklistPage() {
                       handleQuickAdd();
                     }
                   }}
-                  placeholder="Ketik item baru (contoh: Sandal Jepit, Obat Masuk Angin) lalu tekan Enter..."
+                  placeholder="Ketik item master baru (contoh: Tiket Pesawat, P3K Bersama) lalu tekan Enter..."
                   className="w-full pl-3.5 pr-10 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] placeholder:text-gray-400 focus:outline-none focus:border-[#F97316] focus:bg-white transition-all"
                   maxLength={255}
                 />
@@ -673,7 +552,7 @@ export default function ChecklistPage() {
                 type="button"
                 onClick={() => handleQuickAdd()}
                 disabled={isQuickAdding || !quickInput.trim()}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-2xs disabled:opacity-50 shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-2xs disabled:opacity-50 shrink-0 cursor-pointer"
               >
                 {isQuickAdding ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
                 <span>Tambah Cepat</span>
@@ -685,7 +564,7 @@ export default function ChecklistPage() {
               <div className="flex items-center gap-1.5 mb-2 text-[#6B7280]">
                 <Sparkles size={13} className="text-[#F97316]" />
                 <span className="text-[11px] font-bold uppercase tracking-wider">
-                  Saran Cepat Perlengkapan:
+                  Saran Cepat Master Perlengkapan:
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -702,9 +581,9 @@ export default function ChecklistPage() {
                       className={`text-[11px] px-2.5 py-1 rounded-lg font-medium transition-all inline-flex items-center gap-1 border ${
                         alreadyAdded
                           ? "bg-gray-100 text-gray-400 border-gray-200 cursor-default"
-                          : "bg-orange-50/70 hover:bg-orange-100 text-[#EA580C] border-orange-200 hover:border-orange-300 shadow-2xs"
+                          : "bg-orange-50/70 hover:bg-orange-100 text-[#EA580C] border-orange-200 hover:border-orange-300 shadow-2xs cursor-pointer"
                       }`}
-                      title={alreadyAdded ? "Sudah ada di daftar" : `Klik untuk menambahkan "${sug}"`}
+                      title={alreadyAdded ? "Sudah ada di daftar master" : `Klik untuk menambahkan "${sug}"`}
                     >
                       {alreadyAdded ? <Check size={11} /> : <Plus size={11} />}
                       <span>{sug}</span>
@@ -715,47 +594,19 @@ export default function ChecklistPage() {
             </div>
           </div>
 
-          {/* ── FILTER & SEARCH TOOLBAR ─────────────────────────────────── */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2">
-            {/* Filter Tabs */}
-            <div className="flex items-center gap-1.5 bg-gray-100/80 p-1 rounded-xl self-start">
-              <button
-                type="button"
-                onClick={() => setStatusFilter("all")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  statusFilter === "all"
-                    ? "bg-white text-[#1F2937] shadow-xs"
-                    : "text-[#6B7280] hover:text-[#1F2937]"
-                }`}
-              >
-                Semua ({totalCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter("pending")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  statusFilter === "pending"
-                    ? "bg-white text-amber-700 shadow-xs"
-                    : "text-[#6B7280] hover:text-[#1F2937]"
-                }`}
-              >
-                Belum Selesai ({pendingCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter("completed")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  statusFilter === "completed"
-                    ? "bg-white text-emerald-700 shadow-xs"
-                    : "text-[#6B7280] hover:text-[#1F2937]"
-                }`}
-              >
-                Selesai ({completedCount})
-              </button>
+          {/* ── TOOLBAR: SEARCH & COUNT ─────────────────────────────────── */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-[#374151]">
+                Daftar Master Checklist
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                {filteredItems.length} dari {checklists.length} Item
+              </span>
             </div>
 
             {/* Search Input */}
-            <div className="relative min-w-[220px]">
+            <div className="relative min-w-[240px]">
               <Search
                 size={14}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -764,14 +615,14 @@ export default function ChecklistPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari perlengkapan..."
+                placeholder="Cari item master..."
                 className="w-full pl-8 pr-3 py-1.5 bg-white border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
                 >
                   <X size={12} />
                 </button>
@@ -783,7 +634,7 @@ export default function ChecklistPage() {
           {isLoadingItems ? (
             <div className="bg-white rounded-2xl border border-[#E5E7EB] p-8 shadow-2xs text-center space-y-2 animate-pulse">
               <Loader2 size={24} className="animate-spin text-[#F97316] mx-auto" />
-              <p className="text-xs text-[#6B7280]">Memuat daftar checklist...</p>
+              <p className="text-xs text-[#6B7280]">Memuat daftar master checklist...</p>
             </div>
           ) : filteredItems.length === 0 ? (
             /* Empty State */
@@ -792,26 +643,18 @@ export default function ChecklistPage() {
                 <CheckSquare size={24} />
               </div>
               <h4 className="text-sm sm:text-base font-bold text-[#1F2937] mb-1">
-                {searchQuery
-                  ? "Tidak Ada Item yang Cocok"
-                  : statusFilter !== "all"
-                  ? "Tidak Ada Item pada Filter Ini"
-                  : "Belum Ada Item Checklist"}
+                {searchQuery ? "Tidak Ada Item yang Cocok" : "Belum Ada Item Master Checklist"}
               </h4>
               <p className="text-xs text-[#6B7280] mb-5 max-w-sm mx-auto leading-relaxed">
                 {searchQuery
                   ? `Tidak ditemukan perlengkapan yang cocok dengan kata kunci "${searchQuery}".`
-                  : statusFilter === "pending"
-                  ? "Hebat! Semua item persiapan pada perjalanan ini sudah selesai disiapkan."
-                  : statusFilter === "completed"
-                  ? "Belum ada item yang ditandai selesai. Centang item setelah disiapkan."
-                  : "Mulai catat barang bawaan, tiket, atau dokumen penting untuk perjalanan ini agar liburanmu tertata rapi."}
+                  : "Mulai tambahkan perlengkapan utama atau kebutuhan bersama untuk perjalanan ini agar seluruh peserta terorganisir."}
               </p>
-              {!searchQuery && statusFilter === "all" && (
+              {!searchQuery && (
                 <button
                   type="button"
                   onClick={handleOpenAdd}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-2xs transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                 >
                   <Plus size={14} />
                   <span>Tambah Item Pertama</span>
@@ -821,56 +664,31 @@ export default function ChecklistPage() {
           ) : (
             /* Items List */
             <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden shadow-2xs divide-y divide-gray-100">
-              {filteredItems.map((item) => {
-                const isToggling = togglingIds.has(item.id);
-
+              {filteredItems.map((item, index) => {
                 return (
                   <div
                     key={item.id}
-                    className={`flex items-center justify-between p-3.5 sm:p-4 transition-colors hover:bg-orange-50/20 group ${
-                      item.is_completed ? "bg-gray-50/50" : "bg-white"
-                    }`}
+                    className="flex items-center justify-between p-3.5 sm:p-4 transition-colors hover:bg-orange-50/20 group bg-white"
                   >
                     <div className="flex items-center gap-3 flex-1 min-w-0 pr-3">
-                      {/* Checkbox Button */}
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(item)}
-                        disabled={isToggling}
-                        aria-label={item.is_completed ? "Tandai belum selesai" : "Tandai selesai"}
-                        className={`w-5 h-5 rounded-lg flex items-center justify-center border transition-all shrink-0 cursor-pointer ${
-                          item.is_completed
-                            ? "bg-emerald-500 border-emerald-500 text-white shadow-2xs"
-                            : "border-gray-300 hover:border-[#F97316] bg-white"
-                        } ${isToggling ? "opacity-50" : ""}`}
-                      >
-                        {isToggling ? (
-                          <Loader2 size={12} className="animate-spin text-current" />
-                        ) : item.is_completed ? (
-                          <Check size={13} strokeWidth={3} />
-                        ) : null}
-                      </button>
+                      {/* Item Index / Icon */}
+                      <div className="w-6 h-6 rounded-lg bg-orange-50 text-[#F97316] flex items-center justify-center font-bold text-[11px] shrink-0 border border-orange-100/80">
+                        {index + 1}
+                      </div>
 
                       {/* Item Text */}
-                      <span
-                        onClick={() => handleToggleStatus(item)}
-                        className={`text-xs sm:text-sm font-semibold cursor-pointer truncate transition-all select-none ${
-                          item.is_completed
-                            ? "line-through text-gray-400 font-normal"
-                            : "text-[#1F2937]"
-                        }`}
-                      >
+                      <span className="text-xs sm:text-sm font-semibold text-[#1F2937] truncate select-none">
                         {item.item}
                       </span>
                     </div>
 
-                    {/* Actions */}
+                    {/* Actions: Edit & Delete */}
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(item)}
-                        className="p-1.5 rounded-lg text-gray-400 hover:text-[#F97316] hover:bg-orange-50 transition-colors"
-                        title="Edit Item"
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-[#F97316] hover:bg-orange-50 transition-colors cursor-pointer"
+                        title="Edit Nama Item"
                       >
                         <Edit2 size={14} />
                       </button>
@@ -880,7 +698,7 @@ export default function ChecklistPage() {
                           setItemToDelete(item);
                           setDeleteError(null);
                         }}
-                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                         title="Hapus Item"
                       >
                         <Trash2 size={14} />
@@ -901,12 +719,12 @@ export default function ChecklistPage() {
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
                 <CheckSquare size={18} className="text-[#F97316]" />
-                <span>{editingItem ? "Edit Item Checklist" : "Tambah Item Checklist"}</span>
+                <span>{editingItem ? "Edit Item Master" : "Tambah Item Master"}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                className="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -923,48 +741,34 @@ export default function ChecklistPage() {
               {/* Item Name */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Nama Item / Barang Bawaan <span className="text-red-500">*</span>
+                  Nama Item / Kebutuhan Bersama <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   value={formItemName}
                   onChange={(e) => setFormItemName(e.target.value)}
-                  placeholder="Contoh: KTP & Paspor, Charger & Powerbank"
+                  placeholder="Contoh: Tiket Pesawat, P3K Bersama, Kamera & Tripod"
                   maxLength={255}
                   className="w-full px-3.5 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all"
                   required
                 />
-              </div>
-
-              {/* Status Checkbox */}
-              <div className="flex items-center gap-2.5 pt-1">
-                <input
-                  type="checkbox"
-                  id="checklist-status-checkbox"
-                  checked={formIsCompleted}
-                  onChange={(e) => setFormIsCompleted(e.target.checked)}
-                  className="w-4 h-4 rounded border-gray-300 text-[#F97316] focus:ring-[#F97316] cursor-pointer"
-                />
-                <label
-                  htmlFor="checklist-status-checkbox"
-                  className="text-xs font-semibold text-[#374151] cursor-pointer select-none"
-                >
-                  Tandai item ini langsung sebagai selesai disiapkan
-                </label>
+                <p className="text-[11px] text-[#6B7280] mt-1.5">
+                  Item ini akan tampil pada checklist semua peserta perjalanan ini.
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#4B5563] hover:bg-gray-100 transition-colors"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#4B5563] hover:bg-gray-100 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold transition-all shadow-2xs disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold transition-all shadow-2xs disabled:opacity-50 cursor-pointer"
                 >
                   {isSubmitting && <Loader2 size={14} className="animate-spin" />}
                   <span>{isSubmitting ? "Menyimpan..." : "Simpan Item"}</span>
@@ -984,14 +788,13 @@ export default function ChecklistPage() {
             </div>
 
             <div className="text-center">
-              <h3 className="text-base font-bold text-[#1F2937]">Hapus Item Checklist?</h3>
+              <h3 className="text-base font-bold text-[#1F2937]">Hapus Item Master?</h3>
               <p className="text-xs text-[#6B7280] mt-1.5">
                 Apakah Anda yakin ingin menghapus{" "}
-                <span className="font-bold text-[#1F2937]">"{itemToDelete.item}"</span> dari daftar
-                persiapan?
+                <span className="font-bold text-[#1F2937]">"{itemToDelete.item}"</span> dari daftar master?
               </p>
               <p className="text-[11px] text-[#6B7280] mt-1">
-                Tindakan ini tidak dapat dibatalkan.
+                Item ini juga akan dihapus dari checklist seluruh peserta.
               </p>
             </div>
 
@@ -1006,7 +809,7 @@ export default function ChecklistPage() {
               <button
                 type="button"
                 onClick={() => setItemToDelete(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#4B5563] hover:bg-gray-100 transition-colors"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#4B5563] hover:bg-gray-100 transition-colors cursor-pointer"
               >
                 Batal
               </button>
@@ -1014,7 +817,7 @@ export default function ChecklistPage() {
                 type="button"
                 onClick={handleDeleteItem}
                 disabled={isDeleting}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isDeleting && <Loader2 size={14} className="animate-spin" />}
                 <span>{isDeleting ? "Menghapus..." : "Ya, Hapus Item"}</span>

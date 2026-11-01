@@ -211,6 +211,67 @@ function extractMemberToken(headers: Record<string, string | undefined>): string
   return undefined;
 }
 
+// Helper to resolve either a Member session or an Admin user mapped to a participant on a trip
+async function resolveParticipantSession(
+  headers: Record<string, string | undefined>,
+  explicitTripId?: string
+): Promise<MemberSessionData | null> {
+  // 1. Try regular member session first
+  const memberToken = extractMemberToken(headers);
+  const memberSession = getMemberSession(memberToken);
+  if (memberSession) {
+    return memberSession;
+  }
+
+  // 2. Try admin session with trip context
+  const adminToken = extractToken(headers);
+  const adminSession = getSession(adminToken);
+  if (!adminSession) {
+    return null;
+  }
+
+  // Determine tripId from explicit param, header 'x-trip-id', or custom header
+  const tripIdCandidate = explicitTripId || headers["x-trip-id"] || headers["x-holidayku-trip-id"];
+  if (!tripIdCandidate) {
+    return null;
+  }
+
+  const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  if (!uuidRegex.test(tripIdCandidate)) {
+    return null;
+  }
+
+  try {
+    const adminMembers = await sql`
+      SELECT tm.id, tm.trip_id, tm.name, tm.member_code, tm.role, tm.status
+      FROM trip_members tm
+      JOIN trips t ON t.id = tm.trip_id
+      WHERE tm.trip_id = ${tripIdCandidate} 
+        AND tm.user_id = ${adminSession.userId} 
+        AND tm.status = 'active'
+      LIMIT 1
+    `;
+
+    if (adminMembers.length === 0) {
+      return null;
+    }
+
+    const m = adminMembers[0];
+    return {
+      memberId: m.id,
+      tripId: m.trip_id,
+      name: m.name || adminSession.name,
+      memberCode: m.member_code,
+      role: m.role || "admin",
+      createdAt: Date.now(),
+      expiresAt: adminSession.expiresAt,
+    };
+  } catch (err) {
+    console.error("[resolveParticipantSession Error]", err);
+    return null;
+  }
+}
+
 // Cryptographically secure, unique member code generator
 async function generateUniqueMemberCode(dbOrTx: any): Promise<string> {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -4167,7 +4228,7 @@ const app = new Elysia()
 
   // ── CHECKLIST MANAGEMENT ENDPOINTS ──────────────────────────────────────
 
-  // GET /trips/:id/checklists - List checklist items & progress for trip (owner only)
+  // GET /trips/:id/checklists - List master checklist items for trip (owner only)
   .get("/trips/:id/checklists", async ({ params: { id: tripId }, headers, set }) => {
     const token = extractToken(headers as Record<string, string | undefined>);
     const session = getSession(token);
@@ -4207,27 +4268,15 @@ const app = new Elysia()
 
     try {
       const items = await sql`
-        SELECT id, trip_id, item, is_completed
+        SELECT id, trip_id, item, member_id
         FROM checklists
         WHERE trip_id = ${tripId} AND member_id IS NULL
-        ORDER BY is_completed ASC, item ASC, id ASC
+        ORDER BY item ASC, id ASC
       `;
-
-      const totalItems = items.length;
-      const completedItems = items.filter((i) => i.is_completed).length;
-      const pendingItems = totalItems - completedItems;
-      const progressPercentage =
-        totalItems > 0 ? Number(((completedItems / totalItems) * 100).toFixed(1)) : 0;
 
       return {
         status: "success",
-        count: totalItems,
-        summary: {
-          total_items: totalItems,
-          completed_items: completedItems,
-          pending_items: pendingItems,
-          progress_percentage: progressPercentage,
-        },
+        count: items.length,
         data: items,
       };
     } catch (err: any) {
@@ -4240,7 +4289,7 @@ const app = new Elysia()
     }
   })
 
-  // POST /trips/:id/checklists - Add checklist item (owner only)
+  // POST /trips/:id/checklists - Add master checklist item (owner only)
   .post("/trips/:id/checklists", async ({ params: { id: tripId }, headers, body, set }) => {
     const token = extractToken(headers as Record<string, string | undefined>);
     const session = getSession(token);
@@ -4280,7 +4329,6 @@ const app = new Elysia()
 
     const payload = (body as Record<string, any>) || {};
     const itemName = payload.item !== undefined ? String(payload.item).trim() : "";
-    const isCompleted = Boolean(payload.is_completed ?? false);
 
     if (!itemName) {
       set.status = 400;
@@ -4300,9 +4348,9 @@ const app = new Elysia()
 
     try {
       const [newChecklist] = await sql`
-        INSERT INTO checklists (trip_id, item, is_completed)
-        VALUES (${tripId}, ${itemName}, ${isCompleted})
-        RETURNING id, trip_id, item, is_completed
+        INSERT INTO checklists (trip_id, item, is_completed, member_id)
+        VALUES (${tripId}, ${itemName}, false, NULL)
+        RETURNING id, trip_id, item, member_id
       `;
 
       set.status = 201;
@@ -4321,7 +4369,7 @@ const app = new Elysia()
     }
   })
 
-  // GET /trips/:id/checklists/:checklistId - Detail of checklist item (owner only)
+  // GET /trips/:id/checklists/:checklistId - Detail of master checklist item (owner only)
   .get("/trips/:id/checklists/:checklistId", async ({ params: { id: tripId, checklistId }, headers, set }) => {
     const token = extractToken(headers as Record<string, string | undefined>);
     const session = getSession(token);
@@ -4360,9 +4408,9 @@ const app = new Elysia()
     }
 
     const items = await sql`
-      SELECT id, trip_id, item, is_completed
+      SELECT id, trip_id, item, member_id
       FROM checklists
-      WHERE id = ${checklistId} AND trip_id = ${tripId}
+      WHERE id = ${checklistId} AND trip_id = ${tripId} AND member_id IS NULL
       LIMIT 1
     `;
 
@@ -4380,7 +4428,7 @@ const app = new Elysia()
     };
   })
 
-  // PATCH /trips/:id/checklists/:checklistId - Update item name or toggle status (owner only)
+  // PATCH /trips/:id/checklists/:checklistId - Update master item name (owner only)
   .patch(
     "/trips/:id/checklists/:checklistId",
     async ({ params: { id: tripId, checklistId }, headers, body, set }) => {
@@ -4421,9 +4469,9 @@ const app = new Elysia()
       }
 
       const existingItems = await sql`
-        SELECT id, item, is_completed
+        SELECT id, item, member_id
         FROM checklists
-        WHERE id = ${checklistId} AND trip_id = ${tripId}
+        WHERE id = ${checklistId} AND trip_id = ${tripId} AND member_id IS NULL
         LIMIT 1
       `;
 
@@ -4458,17 +4506,12 @@ const app = new Elysia()
         newItem = itemStr;
       }
 
-      const newIsCompleted =
-        payload.is_completed !== undefined ? Boolean(payload.is_completed) : current.is_completed;
-
       try {
         const [updated] = await sql`
           UPDATE checklists
-          SET
-            item = ${newItem},
-            is_completed = ${newIsCompleted}
-          WHERE id = ${checklistId} AND trip_id = ${tripId}
-          RETURNING id, trip_id, item, is_completed
+          SET item = ${newItem}
+          WHERE id = ${checklistId} AND trip_id = ${tripId} AND member_id IS NULL
+          RETURNING id, trip_id, item, member_id
         `;
 
         return {
@@ -4487,7 +4530,7 @@ const app = new Elysia()
     }
   )
 
-  // DELETE /trips/:id/checklists/:checklistId - Delete checklist item (owner only)
+  // DELETE /trips/:id/checklists/:checklistId - Delete master checklist item (owner only)
   .delete("/trips/:id/checklists/:checklistId", async ({ params: { id: tripId, checklistId }, headers, set }) => {
     const token = extractToken(headers as Record<string, string | undefined>);
     const session = getSession(token);
@@ -4528,7 +4571,7 @@ const app = new Elysia()
     const existingItems = await sql`
       SELECT id
       FROM checklists
-      WHERE id = ${checklistId} AND trip_id = ${tripId}
+      WHERE id = ${checklistId} AND trip_id = ${tripId} AND member_id IS NULL
       LIMIT 1
     `;
 
@@ -4543,7 +4586,7 @@ const app = new Elysia()
     try {
       await sql`
         DELETE FROM checklists
-        WHERE id = ${checklistId} AND trip_id = ${tripId}
+        WHERE id = ${checklistId} AND trip_id = ${tripId} AND member_id IS NULL
       `;
 
       return {
@@ -4779,61 +4822,102 @@ const app = new Elysia()
     }
   })
 
-  // GET /member/checklists - Get admin reference checklists and member's own personal checklists
-  .get("/member/checklists", async ({ headers, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  // GET /member/checklists - Get unified checklist (trip requirements & member personal items)
+  .get("/member/checklists", async ({ headers, query, set }) => {
+    const q = (query as Record<string, string | undefined>) || {};
+    const tripIdParam = q.trip_id || q.tripId;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+        message: "Sesi peserta tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
       };
     }
 
-    // Reference checklists from admin (shared, read-only for member)
-    const adminChecklists = await sql`
-      SELECT id, trip_id, item, is_completed
-      FROM checklists
-      WHERE trip_id = ${session.tripId} AND member_id IS NULL
-      ORDER BY item ASC, id ASC
-    `;
+    try {
+      // 1. Shared trip checklists with individual completion for this member
+      const adminChecklists = await sql`
+        SELECT 
+          c.id, 
+          c.trip_id, 
+          c.item, 
+          c.member_id,
+          'trip' AS source,
+          COALESCE(cc.is_completed, false) AS is_completed
+        FROM checklists c
+        LEFT JOIN checklist_completions cc 
+          ON cc.checklist_id = c.id AND cc.member_id = ${session.memberId}
+        WHERE c.trip_id = ${session.tripId} AND c.member_id IS NULL
+        ORDER BY c.item ASC, c.id ASC
+      `;
 
-    // Personal checklists owned by this member (max 5)
-    const personalChecklists = await sql`
-      SELECT id, trip_id, item, is_completed
-      FROM checklists
-      WHERE trip_id = ${session.tripId} AND member_id = ${session.memberId}
-      ORDER BY id ASC
-    `;
+      // 2. Personal checklists owned by this member (max 5)
+      const personalChecklists = await sql`
+        SELECT 
+          c.id, 
+          c.trip_id, 
+          c.item, 
+          c.member_id,
+          'personal' AS source,
+          c.is_completed
+        FROM checklists c
+        WHERE c.trip_id = ${session.tripId} AND c.member_id = ${session.memberId}
+        ORDER BY c.id ASC
+      `;
 
-    const totalPersonal = personalChecklists.length;
-    const completedPersonal = personalChecklists.filter((i) => i.is_completed).length;
+      const combinedItems = [...adminChecklists, ...personalChecklists];
+      const totalItems = combinedItems.length;
+      const completedItems = combinedItems.filter((i) => i.is_completed).length;
+      const pendingItems = totalItems - completedItems;
+      const progressPercentage =
+        totalItems > 0 ? Number(((completedItems / totalItems) * 100).toFixed(1)) : 0;
+      const personalCount = personalChecklists.length;
+      const maxPersonal = 5;
+      const canAddPersonal = personalCount < 5;
 
-    return {
-      status: "success",
-      admin_checklists: adminChecklists,
-      personal_checklists: personalChecklists,
-      summary: {
-        total_personal: totalPersonal,
-        completed_personal: completedPersonal,
-        max_personal: 5,
-        can_add: totalPersonal < 5,
-      },
-    };
+      return {
+        status: "success",
+        items: combinedItems,
+        summary: {
+          total_items: totalItems,
+          completed_items: completedItems,
+          pending_items: pendingItems,
+          progress_percentage: progressPercentage,
+          personal_count: personalCount,
+          max_personal: maxPersonal,
+          can_add_personal: canAddPersonal,
+          // Compatibility with older components:
+          total_personal: personalCount,
+          completed_personal: personalChecklists.filter((i) => i.is_completed).length,
+          can_add: canAddPersonal,
+        },
+        admin_checklists: adminChecklists,
+        personal_checklists: personalChecklists,
+      };
+    } catch (err: any) {
+      console.error("[Get Member Checklists Error]", err);
+      set.status = 500;
+      return {
+        status: "error",
+        message: "Terjadi kesalahan server saat memuat checklist perjalanan.",
+      };
+    }
   })
 
-  // POST /member/checklists - Add personal checklist item (strictly maximum 5 per member)
-  .post("/member/checklists", async ({ headers, body, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  // POST /member/checklists - Add personal checklist item (strictly maximum 5 per member with row lock)
+  .post("/member/checklists", async ({ headers, query, body, set }) => {
+    const q = (query as Record<string, string | undefined>) || {};
+    const tripIdParam =
+      q.trip_id || q.tripId || (body as Record<string, any>)?.trip_id || (body as Record<string, any>)?.tripId;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+        message: "Sesi peserta tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
       };
     }
 
@@ -4859,7 +4943,19 @@ const app = new Elysia()
 
     try {
       const newItem = await sql.begin(async (tx) => {
-        // Enforce max 5 items in transaction
+        // Lock member row in trip_members to protect from concurrent limit bypass
+        const [memberRow] = await tx`
+          SELECT id, trip_id
+          FROM trip_members
+          WHERE id = ${session.memberId} AND trip_id = ${session.tripId}
+          FOR UPDATE
+        `;
+
+        if (!memberRow) {
+          throw new Error("MEMBER_NOT_FOUND");
+        }
+
+        // Count only personal items for this member
         const [countRow] = await tx`
           SELECT COUNT(*)::int AS count
           FROM checklists
@@ -4882,7 +4978,10 @@ const app = new Elysia()
       return {
         status: "success",
         message: "Item checklist pribadi berhasil ditambahkan.",
-        data: newItem,
+        data: {
+          ...newItem,
+          source: "personal",
+        },
       };
     } catch (err: any) {
       if (err?.message === "LIMIT_EXCEEDED") {
@@ -4890,6 +4989,13 @@ const app = new Elysia()
         return {
           status: "error",
           message: "Batas maksimal 5 checklist pribadi telah tercapai.",
+        };
+      }
+      if (err?.message === "MEMBER_NOT_FOUND") {
+        set.status = 404;
+        return {
+          status: "error",
+          message: "Peserta tidak ditemukan pada perjalanan ini.",
         };
       }
       console.error("[Create Member Checklist Error]", err);
@@ -4901,16 +5007,18 @@ const app = new Elysia()
     }
   })
 
-  // PATCH /member/checklists/:checklistId - Toggle status or update personal checklist item
-  .patch("/member/checklists/:checklistId", async ({ params: { checklistId }, headers, body, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  // PATCH /member/checklists/:checklistId - Toggle status or update checklist item
+  .patch("/member/checklists/:checklistId", async ({ params: { checklistId }, headers, query, body, set }) => {
+    const q = (query as Record<string, string | undefined>) || {};
+    const tripIdParam =
+      q.trip_id || q.tripId || (body as Record<string, any>)?.trip_id || (body as Record<string, any>)?.tripId;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+        message: "Sesi peserta tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
       };
     }
 
@@ -4939,17 +5047,56 @@ const app = new Elysia()
     }
 
     const current = items[0];
+    const payload = (body as Record<string, any>) || {};
 
-    // Security check: cannot edit admin reference checklist
+    // ── CASE 1: Kebutuhan Trip (member_id IS NULL) ──
     if (current.member_id === null) {
-      set.status = 403;
-      return {
-        status: "error",
-        message: "Checklist referensi admin tidak dapat diubah oleh member.",
-      };
+      // Participant cannot rename master trip checklist items
+      if (payload.item !== undefined && String(payload.item).trim() !== current.item) {
+        set.status = 403;
+        return {
+          status: "error",
+          message: "Nama checklist kebutuhan trip hanya dapat diubah oleh Admin.",
+        };
+      }
+
+      const newIsCompleted =
+        payload.is_completed !== undefined ? Boolean(payload.is_completed) : true;
+
+      try {
+        const [completion] = await sql`
+          INSERT INTO checklist_completions (checklist_id, member_id, is_completed, updated_at)
+          VALUES (${checklistId}, ${session.memberId}, ${newIsCompleted}, NOW())
+          ON CONFLICT (checklist_id, member_id)
+          DO UPDATE SET
+            is_completed = EXCLUDED.is_completed,
+            updated_at = NOW()
+          RETURNING id, checklist_id, member_id, is_completed
+        `;
+
+        return {
+          status: "success",
+          message: "Status checklist berhasil diperbarui.",
+          data: {
+            id: current.id,
+            trip_id: current.trip_id,
+            member_id: null,
+            item: current.item,
+            is_completed: completion.is_completed,
+            source: "trip",
+          },
+        };
+      } catch (err: any) {
+        console.error("[Update Trip Checklist Completion Error]", err);
+        set.status = 500;
+        return {
+          status: "error",
+          message: "Terjadi kesalahan server saat memperbarui status checklist.",
+        };
+      }
     }
 
-    // Security check: cannot edit other members' checklist
+    // ── CASE 2: Personal Checklist (member_id !== null) ──
     if (current.member_id !== session.memberId) {
       set.status = 403;
       return {
@@ -4958,7 +5105,6 @@ const app = new Elysia()
       };
     }
 
-    const payload = (body as Record<string, any>) || {};
     let newItem = current.item;
     if (payload.item !== undefined) {
       const itemStr = String(payload.item).trim();
@@ -4993,7 +5139,10 @@ const app = new Elysia()
       return {
         status: "success",
         message: "Item checklist berhasil diperbarui.",
-        data: updated,
+        data: {
+          ...updated,
+          source: "personal",
+        },
       };
     } catch (err: any) {
       console.error("[Update Member Checklist Error]", err);
@@ -5006,15 +5155,16 @@ const app = new Elysia()
   })
 
   // DELETE /member/checklists/:checklistId - Delete personal checklist item
-  .delete("/member/checklists/:checklistId", async ({ params: { checklistId }, headers, set }) => {
-    const token = extractMemberToken(headers as Record<string, string | undefined>);
-    const session = getMemberSession(token);
+  .delete("/member/checklists/:checklistId", async ({ params: { checklistId }, headers, query, set }) => {
+    const q = (query as Record<string, string | undefined>) || {};
+    const tripIdParam = q.trip_id || q.tripId;
+    const session = await resolveParticipantSession(headers as Record<string, string | undefined>, tripIdParam);
 
     if (!session) {
       set.status = 401;
       return {
         status: "error",
-        message: "Sesi member tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
+        message: "Sesi peserta tidak valid atau telah berakhir. Silakan masukkan kode akses kembali.",
       };
     }
 
@@ -5044,16 +5194,16 @@ const app = new Elysia()
 
     const current = items[0];
 
-    // Cannot delete admin reference checklist
+    // Cannot delete shared trip checklist items
     if (current.member_id === null) {
       set.status = 403;
       return {
         status: "error",
-        message: "Checklist referensi admin tidak dapat dihapus oleh member.",
+        message: "Checklist kebutuhan trip tidak dapat dihapus oleh peserta.",
       };
     }
 
-    // Cannot delete other member's checklist
+    // Cannot delete other member's personal checklist
     if (current.member_id !== session.memberId) {
       set.status = 403;
       return {
