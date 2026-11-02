@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   Activity,
   Search,
@@ -36,6 +36,25 @@ export default function AdminActivityLogsPage() {
   const [entityFilter, setEntityFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+
+  const detailsPanelRef = useRef<HTMLDivElement>(null);
+
+  const handleToggleLogDetail = (logId: string) => {
+    if (expandedLogId === logId) {
+      setExpandedLogId(null);
+    } else {
+      setExpandedLogId(logId);
+      // Scroll smoothly to detail section once rendered
+      setTimeout(() => {
+        if (detailsPanelRef.current) {
+          detailsPanelRef.current.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        }
+      }, 60);
+    }
+  };
 
   const fetchLogs = async () => {
     setLoading(true);
@@ -203,7 +222,14 @@ export default function AdminActivityLogsPage() {
                 logs.map((log) => {
                   const isExpanded = expandedLogId === log.id;
                   return (
-                    <tr key={log.id} className="hover:bg-[#FAF8F5]/60 transition">
+                    <tr
+                      key={log.id}
+                      className={`transition ${
+                        isExpanded
+                          ? "bg-emerald-50/70 border-l-4 border-l-[#0D7A5F]"
+                          : "hover:bg-[#FAF8F5]/60"
+                      }`}
+                    >
                       <td className="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
@@ -242,13 +268,16 @@ export default function AdminActivityLogsPage() {
                       <td className="py-3 px-4 text-right">
                         {log.details ? (
                           <button
-                            onClick={() =>
-                              setExpandedLogId(isExpanded ? null : log.id)
-                            }
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D7A5F] hover:underline"
+                            type="button"
+                            onClick={() => handleToggleLogDetail(log.id)}
+                            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                              isExpanded
+                                ? "bg-slate-800 text-white shadow-xs"
+                                : "text-[#0D7A5F] hover:bg-emerald-50 hover:underline"
+                            }`}
                           >
                             <Code className="w-3.5 h-3.5" />
-                            {isExpanded ? "Tutup" : "Lihat"}
+                            {isExpanded ? "Tutup Detail" : "Lihat Detail"}
                           </button>
                         ) : (
                           <span className="text-slate-400 text-xs">-</span>
@@ -264,17 +293,32 @@ export default function AdminActivityLogsPage() {
 
         {/* Expanded JSON details modal/panel */}
         {expandedLogId && (
-          <div className="p-4 bg-slate-900 text-slate-100 font-mono text-xs border-t border-slate-800">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800 mb-2">
-              <span className="font-bold text-slate-300">Payload Detail Log #{expandedLogId}:</span>
+          <div
+            ref={detailsPanelRef}
+            id="log-details-section"
+            className="p-5 bg-slate-900 text-slate-100 font-mono text-xs border-t-2 border-[#0D7A5F] shadow-inner scroll-mt-20 transition-all animate-in fade-in slide-in-from-top-2 duration-200"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#0D7A5F] animate-pulse" />
+                <span className="font-bold text-slate-200 text-sm">
+                  Payload Detail Log #{expandedLogId}
+                </span>
+                {logs.find((l) => l.id === expandedLogId) && (
+                  <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">
+                    {logs.find((l) => l.id === expandedLogId)?.action}
+                  </span>
+                )}
+              </div>
               <button
+                type="button"
                 onClick={() => setExpandedLogId(null)}
-                className="text-slate-400 hover:text-white"
+                className="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition text-xs flex items-center gap-1 cursor-pointer"
               >
                 ✕ Tutup
               </button>
             </div>
-            <pre className="overflow-x-auto whitespace-pre-wrap">
+            <pre className="overflow-x-auto whitespace-pre-wrap p-3 bg-slate-950/70 rounded-xl border border-slate-800/80 max-h-96">
               {JSON.stringify(
                 logs.find((l) => l.id === expandedLogId)?.details || {},
                 null,
