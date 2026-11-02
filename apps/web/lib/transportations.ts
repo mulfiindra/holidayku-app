@@ -1,7 +1,11 @@
 export interface Transportation {
   id: string;
   trip_id: string;
+  master_transportation_type_id?: number;
   type: string;
+  master_type_name?: string;
+  master_type_icon?: string;
+  master_type_is_active?: boolean;
   provider: string | null;
   departure: string | null;
   destination: string | null;
@@ -11,7 +15,8 @@ export interface Transportation {
 }
 
 export interface TransportationInput {
-  type: string;
+  master_transportation_type_id?: number;
+  type?: string;
   provider?: string | null;
   departure?: string | null;
   destination?: string | null;

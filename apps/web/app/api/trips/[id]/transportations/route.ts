@@ -65,23 +65,38 @@ export async function POST(
     }
 
     const body = await req.json();
-    const { type, provider, departure, destination, departure_time, arrival_time, description } = body;
+    const {
+      master_transportation_type_id,
+      type,
+      provider,
+      departure,
+      destination,
+      departure_time,
+      arrival_time,
+      description,
+    } = body;
 
-    if (!type || !type.trim()) {
+    const parsedMasterId =
+      master_transportation_type_id !== undefined && master_transportation_type_id !== null
+        ? Number(master_transportation_type_id)
+        : undefined;
+
+    if (!parsedMasterId && (!type || !String(type).trim())) {
       return NextResponse.json(
-        { status: "error", message: "Jenis transportasi wajib diisi." },
+        { status: "error", message: "Jenis transportasi wajib dipilih." },
         { status: 400 }
       );
     }
 
     const result = await createTransportationWithApi(sessionCookie.value, id, {
-      type: type.trim(),
-      provider: provider ? provider.trim() : undefined,
-      departure: departure ? departure.trim() : undefined,
-      destination: destination ? destination.trim() : undefined,
+      master_transportation_type_id: parsedMasterId,
+      type: type ? String(type).trim() : undefined,
+      provider: provider ? String(provider).trim() : undefined,
+      departure: departure ? String(departure).trim() : undefined,
+      destination: destination ? String(destination).trim() : undefined,
       departure_time: departure_time || undefined,
       arrival_time: arrival_time || undefined,
-      description: description ? description.trim() : undefined,
+      description: description ? String(description).trim() : undefined,
     });
 
     if (!result.success) {

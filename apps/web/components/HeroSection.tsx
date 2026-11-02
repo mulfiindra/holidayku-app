@@ -27,10 +27,10 @@ export default function HeroSection({ locale }: HeroSectionProps) {
         {/* ── Left: Text Content ── */}
         <div className="max-w-xl">
           {/* Badge */}
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#F97316]/30 bg-white/70 px-4 py-1.5 text-sm font-medium text-[#F97316] mb-6">
+          {/* <div className="inline-flex items-center gap-2 rounded-full border border-[#F97316]/30 bg-white/70 px-4 py-1.5 text-sm font-medium text-[#F97316] mb-6">
             <span aria-hidden="true">✈️</span>
             <span>Travel Planning App</span>
-          </div>
+          </div> */}
 
           <h1
             id="hero-heading"

@@ -59,7 +59,7 @@ export interface AdminUser {
 }
 
 export interface MasterBudgetCategory {
-  id: string;
+  id: number;
   name: string;
   description: string | null;
   is_active: boolean;
@@ -70,7 +70,7 @@ export interface MasterBudgetCategory {
 }
 
 export interface MasterTransportationType {
-  id: string;
+  id: number;
   name: string;
   icon: string | null;
   is_active: boolean;
@@ -125,7 +125,10 @@ export interface AdminTripDetailItinerary {
 
 export interface AdminTripDetailTransportation {
   id: string;
+  master_transportation_type_id?: number;
   type: string;
+  master_type_name?: string;
+  master_type_icon?: string;
   provider: string | null;
   departure: string | null;
   destination: string | null;
@@ -136,6 +139,7 @@ export interface AdminTripDetailTransportation {
 
 export interface AdminTripDetailBudgetCategory {
   id: string;
+  master_budget_category_id?: number;
   name: string;
   allocated_amount: number;
   notes: string | null;

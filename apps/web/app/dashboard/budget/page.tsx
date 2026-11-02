@@ -23,17 +23,8 @@ import {
 } from "lucide-react";
 import type { Trip } from "@/lib/trips";
 import type { BudgetCategory, Expense, BudgetSummary } from "@/lib/budget";
+import type { MasterBudgetCategory } from "@/lib/admin-api";
 import { useToast } from "@/context/ToastContext";
-
-const CATEGORY_SUGGESTIONS = [
-  "Tiket",
-  "Penginapan",
-  "Motor / Sewa Kendaraan",
-  "Makan",
-  "Wisata",
-  "Oleh-oleh",
-  "Lain-lain",
-];
 
 export default function BudgetPage() {
   const { showToast } = useToast();
@@ -43,6 +34,10 @@ export default function BudgetPage() {
   const [selectedTripId, setSelectedTripId] = useState<string>("");
   const [isLoadingTrips, setIsLoadingTrips] = useState(true);
   const [tripsError, setTripsError] = useState<string | null>(null);
+
+  // Master Budget Categories state
+  const [masterCategories, setMasterCategories] = useState<MasterBudgetCategory[]>([]);
+  const [isLoadingMasterCategories, setIsLoadingMasterCategories] = useState(false);
 
   // Budget data state
   const [summary, setSummary] = useState<BudgetSummary | null>(null);
@@ -56,6 +51,7 @@ export default function BudgetPage() {
   // ── Category Modal (Add / Edit) ──
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<BudgetCategory | null>(null);
+  const [catMasterId, setCatMasterId] = useState<number | null>(null);
   const [catName, setCatName] = useState("");
   const [catAllocated, setCatAllocated] = useState("");
   const [catNotes, setCatNotes] = useState("");
@@ -144,8 +140,27 @@ export default function BudgetPage() {
     }
   };
 
+  // Fetch active master budget categories
+  const fetchMasterCategories = async () => {
+    setIsLoadingMasterCategories(true);
+    try {
+      const res = await fetch("/api/master/budget-categories", {
+        headers: { "Cache-Control": "no-cache" },
+      });
+      const data = await res.json();
+      if (res.ok && data.status === "success") {
+        setMasterCategories(data.data || []);
+      }
+    } catch (err) {
+      console.error("[Fetch Master Categories Error]", err);
+    } finally {
+      setIsLoadingMasterCategories(false);
+    }
+  };
+
   useEffect(() => {
     fetchTrips();
+    fetchMasterCategories();
   }, []);
 
   const selectedTrip = useMemo(() => {
@@ -218,7 +233,13 @@ export default function BudgetPage() {
   // ── Open Category Modal ──
   const handleOpenAddCategory = () => {
     setEditingCategory(null);
-    setCatName("");
+    // Find first master category not already present in categories of this trip
+    const usedMasterIds = new Set(categories.map((c) => c.master_budget_category_id).filter(Boolean));
+    const available = masterCategories.find((mc) => !usedMasterIds.has(mc.id));
+    const initialMaster = available || masterCategories[0] || null;
+
+    setCatMasterId(initialMaster ? initialMaster.id : null);
+    setCatName(initialMaster ? initialMaster.name : "");
     setCatAllocated("");
     setCatNotes("");
     setCatFormError(null);
@@ -227,7 +248,8 @@ export default function BudgetPage() {
 
   const handleOpenEditCategory = (cat: BudgetCategory) => {
     setEditingCategory(cat);
-    setCatName(cat.name);
+    setCatMasterId(cat.master_budget_category_id || null);
+    setCatName(cat.category_name || cat.name || "");
     setCatAllocated(String(cat.allocated_amount));
     setCatNotes(cat.notes || "");
     setCatFormError(null);
@@ -239,9 +261,8 @@ export default function BudgetPage() {
     e.preventDefault();
     if (!selectedTrip) return;
 
-    const trimmedName = catName.trim();
-    if (!trimmedName) {
-      setCatFormError("Nama kategori anggaran wajib diisi.");
+    if (!catMasterId) {
+      setCatFormError("Kategori anggaran master wajib dipilih.");
       return;
     }
 
@@ -254,6 +275,13 @@ export default function BudgetPage() {
     setIsSubmittingCat(true);
     setCatFormError(null);
 
+    const payload = {
+      master_budget_category_id: catMasterId,
+      name: catName.trim() || undefined,
+      allocated_amount: parsedAllocated,
+      notes: catNotes.trim() || null,
+    };
+
     try {
       if (editingCategory) {
         // Edit mode (PATCH)
@@ -262,11 +290,7 @@ export default function BudgetPage() {
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: trimmedName,
-              allocated_amount: parsedAllocated,
-              notes: catNotes.trim() || null,
-            }),
+            body: JSON.stringify(payload),
           }
         );
         const data = await res.json();
@@ -285,11 +309,7 @@ export default function BudgetPage() {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: trimmedName,
-              allocated_amount: parsedAllocated,
-              notes: catNotes.trim() || null,
-            }),
+            body: JSON.stringify(payload),
           }
         );
         const data = await res.json();
@@ -1063,33 +1083,55 @@ export default function BudgetPage() {
             )}
 
             <form onSubmit={handleSubmitCategory} className="space-y-4">
-              {/* Name */}
+              {/* Master Category Select */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Nama Kategori <span className="text-red-500">*</span>
+                  Kategori Anggaran Master <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="text"
-                  value={catName}
-                  onChange={(e) => setCatName(e.target.value)}
-                  placeholder="Contoh: Transportasi, Akomodasi, Kuliner"
-                  maxLength={100}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all"
-                  required
-                />
-                {/* Suggestions */}
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {CATEGORY_SUGGESTIONS.map((sug) => (
-                    <button
-                      key={sug}
-                      type="button"
-                      onClick={() => setCatName(sug)}
-                      className="text-[10px] px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-orange-50 hover:text-[#EA580C] text-gray-600 font-medium transition-colors"
-                    >
-                      {sug}
-                    </button>
-                  ))}
+                <div className="relative">
+                  <select
+                    value={catMasterId !== null ? String(catMasterId) : ""}
+                    onChange={(e) => {
+                      const idNum = Number(e.target.value);
+                      setCatMasterId(idNum);
+                      const found = masterCategories.find((mc) => mc.id === idNum);
+                      if (found) setCatName(found.name);
+                    }}
+                    required
+                    className="w-full appearance-none pl-3.5 pr-10 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all cursor-pointer"
+                  >
+                    <option value="" disabled>
+                      -- Pilih Kategori Anggaran Master --
+                    </option>
+                    {/* If editing an existing category whose master is inactive, allow displaying it */}
+                    {editingCategory &&
+                      editingCategory.master_budget_category_id &&
+                      !masterCategories.some((mc) => mc.id === editingCategory.master_budget_category_id) && (
+                        <option value={String(editingCategory.master_budget_category_id)}>
+                          {editingCategory.category_name || editingCategory.name} (Nonaktif)
+                        </option>
+                      )}
+                    {masterCategories.map((mc) => {
+                      const isAlreadyUsed = categories.some(
+                        (c) =>
+                          c.master_budget_category_id === mc.id &&
+                          (!editingCategory || c.id !== editingCategory.id)
+                      );
+                      return (
+                        <option key={mc.id} value={String(mc.id)} disabled={isAlreadyUsed}>
+                          {mc.name} {isAlreadyUsed ? "(Sudah ada di perjalanan ini)" : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <ChevronDown
+                    size={16}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                  />
                 </div>
+                <p className="text-[11px] text-gray-500 mt-1">
+                  Pilih dari kategori anggaran standar sistem.
+                </p>
               </div>
 
               {/* Allocated Amount */}

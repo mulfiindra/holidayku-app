@@ -2437,10 +2437,24 @@ const app = new Elysia()
 
     try {
       const transportations = await sql`
-        SELECT id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
-        FROM transportations
-        WHERE trip_id = ${tripId}
-        ORDER BY departure_time ASC NULLS LAST, id ASC
+        SELECT
+          t.id,
+          t.trip_id,
+          t.master_transportation_type_id,
+          mtt.name AS type,
+          mtt.name AS master_type_name,
+          mtt.icon AS master_type_icon,
+          mtt.is_active AS master_type_is_active,
+          t.provider,
+          t.departure,
+          t.destination,
+          t.departure_time,
+          t.arrival_time,
+          t.description
+        FROM transportations t
+        JOIN master_transportation_types mtt ON mtt.id = t.master_transportation_type_id
+        WHERE t.trip_id = ${tripId}
+        ORDER BY t.departure_time ASC NULLS LAST, t.id ASC
       `;
 
       return {
@@ -2498,7 +2512,66 @@ const app = new Elysia()
 
     const payload = (body as Record<string, any>) || {};
 
-    const type = payload.type ? String(payload.type).trim() : "";
+    let masterTypeId: number | null = null;
+    if (payload.master_transportation_type_id !== undefined && payload.master_transportation_type_id !== null) {
+      const parsed = parseInt(String(payload.master_transportation_type_id), 10);
+      if (!isNaN(parsed) && parsed > 0) {
+        masterTypeId = parsed;
+      }
+    }
+
+    let masterTypeRecord: any = null;
+    if (masterTypeId !== null) {
+      const [mt] = await sql`
+        SELECT id, name, icon, is_active FROM master_transportation_types WHERE id = ${masterTypeId} LIMIT 1
+      `;
+      if (!mt) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Jenis transportasi master tidak ditemukan.",
+        };
+      }
+      if (!mt.is_active) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Jenis transportasi master yang dipilih sedang nonaktif.",
+        };
+      }
+      masterTypeRecord = mt;
+    } else if (payload.type) {
+      const typeStr = String(payload.type).trim();
+      const [mt] = await sql`
+        SELECT id, name, icon, is_active FROM master_transportation_types
+        WHERE (
+          LOWER(name) = LOWER(${typeStr})
+          OR (LOWER(${typeStr}) = 'flight' AND LOWER(name) LIKE '%pesawat%')
+          OR (LOWER(${typeStr}) = 'train' AND LOWER(name) LIKE '%kereta%')
+          OR (LOWER(${typeStr}) = 'car' AND LOWER(name) LIKE '%mobil%')
+          OR (LOWER(${typeStr}) = 'bus' AND LOWER(name) LIKE '%bus%')
+          OR (LOWER(${typeStr}) = 'ferry' AND LOWER(name) LIKE '%kapal%')
+          OR (LOWER(${typeStr}) = 'motorbike' AND LOWER(name) LIKE '%motor%')
+          OR (LOWER(${typeStr}) = 'other' AND LOWER(name) LIKE '%lainnya%')
+        ) AND is_active = true
+        ORDER BY sort_order ASC
+        LIMIT 1
+      `;
+      if (mt) {
+        masterTypeRecord = mt;
+        masterTypeId = mt.id;
+      }
+    }
+
+    if (!masterTypeRecord || masterTypeId === null) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Jenis transportasi master wajib dipilih dan harus dalam status aktif.",
+      };
+    }
+
+    const type = masterTypeRecord.name;
     const provider =
       payload.provider !== undefined && payload.provider !== null && String(payload.provider).trim() !== ""
         ? String(payload.provider).trim()
@@ -2515,22 +2588,6 @@ const app = new Elysia()
       payload.description !== undefined && payload.description !== null && String(payload.description).trim() !== ""
         ? String(payload.description).trim()
         : null;
-
-    if (!type) {
-      set.status = 400;
-      return {
-        status: "error",
-        message: "Jenis transportasi wajib diisi.",
-      };
-    }
-
-    if (type.length > 50) {
-      set.status = 400;
-      return {
-        status: "error",
-        message: "Jenis transportasi maksimal 50 karakter.",
-      };
-    }
 
     if (provider && provider.length > 255) {
       set.status = 400;
@@ -2601,19 +2658,24 @@ const app = new Elysia()
     try {
       const [newTransport] = await sql`
         INSERT INTO transportations (
-          trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+          trip_id, master_transportation_type_id, type, provider, departure, destination, departure_time, arrival_time, description
         )
         VALUES (
-          ${tripId}, ${type}, ${provider}, ${departure}, ${destination}, ${depTimeVal}, ${arrTimeVal}, ${description}
+          ${tripId}, ${masterTypeId}, ${type}, ${provider}, ${departure}, ${destination}, ${depTimeVal}, ${arrTimeVal}, ${description}
         )
-        RETURNING id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+        RETURNING id, trip_id, master_transportation_type_id, type, provider, departure, destination, departure_time, arrival_time, description
       `;
 
       set.status = 201;
       return {
         status: "success",
         message: "Transportasi berhasil ditambahkan.",
-        data: newTransport,
+        data: {
+          ...newTransport,
+          master_type_name: masterTypeRecord.name,
+          master_type_icon: masterTypeRecord.icon,
+          master_type_is_active: masterTypeRecord.is_active,
+        },
       };
     } catch (err: any) {
       console.error("[Create Transportation Error]", err);
@@ -2664,9 +2726,23 @@ const app = new Elysia()
     }
 
     const transportations = await sql`
-      SELECT id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
-      FROM transportations
-      WHERE id = ${transportationId} AND trip_id = ${tripId}
+      SELECT
+        t.id,
+        t.trip_id,
+        t.master_transportation_type_id,
+        mtt.name AS type,
+        mtt.name AS master_type_name,
+        mtt.icon AS master_type_icon,
+        mtt.is_active AS master_type_is_active,
+        t.provider,
+        t.departure,
+        t.destination,
+        t.departure_time,
+        t.arrival_time,
+        t.description
+      FROM transportations t
+      JOIN master_transportation_types mtt ON mtt.id = t.master_transportation_type_id
+      WHERE t.id = ${transportationId} AND t.trip_id = ${tripId}
       LIMIT 1
     `;
 
@@ -2725,9 +2801,13 @@ const app = new Elysia()
       }
 
       const existingTrans = await sql`
-        SELECT id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
-        FROM transportations
-        WHERE id = ${transportationId} AND trip_id = ${tripId}
+        SELECT
+          t.id, t.trip_id, t.master_transportation_type_id, t.type, t.provider,
+          t.departure, t.destination, t.departure_time, t.arrival_time, t.description,
+          mtt.name AS master_type_name, mtt.icon AS master_type_icon, mtt.is_active AS master_type_is_active
+        FROM transportations t
+        JOIN master_transportation_types mtt ON mtt.id = t.master_transportation_type_id
+        WHERE t.id = ${transportationId} AND t.trip_id = ${tripId}
         LIMIT 1
       `;
 
@@ -2742,24 +2822,76 @@ const app = new Elysia()
       const current = existingTrans[0];
       const payload = (body as Record<string, any>) || {};
 
-      let typeVal = current.type;
-      if (payload.type !== undefined) {
-        typeVal = String(payload.type).trim();
-        if (!typeVal) {
+      let masterTypeId = current.master_transportation_type_id;
+      let masterTypeName = current.master_type_name;
+      let masterTypeRecord: any = {
+        name: current.master_type_name,
+        icon: current.master_type_icon,
+        is_active: current.master_type_is_active,
+      };
+
+      if (payload.master_transportation_type_id !== undefined && payload.master_transportation_type_id !== null) {
+        const parsed = parseInt(String(payload.master_transportation_type_id), 10);
+        if (isNaN(parsed) || parsed <= 0) {
           set.status = 400;
           return {
             status: "error",
-            message: "Jenis transportasi wajib diisi.",
+            message: "ID jenis transportasi master tidak valid.",
           };
         }
-        if (typeVal.length > 50) {
+        const [mt] = await sql`
+          SELECT id, name, icon, is_active FROM master_transportation_types WHERE id = ${parsed} LIMIT 1
+        `;
+        if (!mt) {
           set.status = 400;
           return {
             status: "error",
-            message: "Jenis transportasi maksimal 50 karakter.",
+            message: "Jenis transportasi master tidak ditemukan.",
           };
+        }
+        // If changed to another master type, it must be active
+        if (parsed !== current.master_transportation_type_id && !mt.is_active) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Jenis transportasi master yang dipilih sedang nonaktif.",
+          };
+        }
+        masterTypeId = parsed;
+        masterTypeName = mt.name;
+        masterTypeRecord = mt;
+      } else if (payload.type !== undefined) {
+        const typeStr = String(payload.type).trim();
+        const [mt] = await sql`
+          SELECT id, name, icon, is_active FROM master_transportation_types
+          WHERE (
+            LOWER(name) = LOWER(${typeStr})
+            OR (LOWER(${typeStr}) = 'flight' AND LOWER(name) LIKE '%pesawat%')
+            OR (LOWER(${typeStr}) = 'train' AND LOWER(name) LIKE '%kereta%')
+            OR (LOWER(${typeStr}) = 'car' AND LOWER(name) LIKE '%mobil%')
+            OR (LOWER(${typeStr}) = 'bus' AND LOWER(name) LIKE '%bus%')
+            OR (LOWER(${typeStr}) = 'ferry' AND LOWER(name) LIKE '%kapal%')
+            OR (LOWER(${typeStr}) = 'motorbike' AND LOWER(name) LIKE '%motor%')
+            OR (LOWER(${typeStr}) = 'other' AND LOWER(name) LIKE '%lainnya%')
+          )
+          ORDER BY sort_order ASC
+          LIMIT 1
+        `;
+        if (mt) {
+          if (mt.id !== current.master_transportation_type_id && !mt.is_active) {
+            set.status = 400;
+            return {
+              status: "error",
+              message: "Jenis transportasi master yang dipilih sedang nonaktif.",
+            };
+          }
+          masterTypeId = mt.id;
+          masterTypeName = mt.name;
+          masterTypeRecord = mt;
         }
       }
+
+      let typeVal = masterTypeName;
 
       let providerVal = current.provider;
       if (payload.provider !== undefined) {
@@ -2867,6 +2999,7 @@ const app = new Elysia()
         const [updatedTransport] = await sql`
           UPDATE transportations
           SET
+            master_transportation_type_id = ${masterTypeId},
             type = ${typeVal},
             provider = ${providerVal},
             departure = ${departureVal},
@@ -2875,13 +3008,18 @@ const app = new Elysia()
             arrival_time = ${arrTimeVal},
             description = ${descriptionVal}
           WHERE id = ${transportationId} AND trip_id = ${tripId}
-          RETURNING id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
+          RETURNING id, trip_id, master_transportation_type_id, type, provider, departure, destination, departure_time, arrival_time, description
         `;
 
         return {
           status: "success",
           message: "Transportasi berhasil diperbarui.",
-          data: updatedTransport,
+          data: {
+            ...updatedTransport,
+            master_type_name: masterTypeRecord.name,
+            master_type_icon: masterTypeRecord.icon,
+            master_type_is_active: masterTypeRecord.is_active,
+          },
         };
       } catch (err: any) {
         console.error("[Update Transportation Error]", err);
@@ -3010,14 +3148,18 @@ const app = new Elysia()
     try {
       const categories = await sql`
         SELECT 
-          id, 
-          trip_id, 
-          name, 
-          notes,
-          allocated_amount::numeric::float8 AS allocated_amount
-        FROM budget_categories
-        WHERE trip_id = ${tripId}
-        ORDER BY id ASC
+          bc.id, 
+          bc.trip_id, 
+          bc.master_budget_category_id,
+          mbc.name,
+          mbc.name AS category_name,
+          mbc.is_active AS master_category_is_active,
+          bc.notes,
+          bc.allocated_amount::numeric::float8 AS allocated_amount
+        FROM budget_categories bc
+        JOIN master_budget_categories mbc ON mbc.id = bc.master_budget_category_id
+        WHERE bc.trip_id = ${tripId}
+        ORDER BY mbc.sort_order ASC, bc.id ASC
       `;
 
       return {
@@ -3074,26 +3216,87 @@ const app = new Elysia()
     }
 
     const payload = (body as Record<string, any>) || {};
-    const rawName = payload.name !== undefined ? payload.name : payload.category_name;
-    const name = rawName ? String(rawName).trim() : "";
+
+    let masterCatId: number | null = null;
+    if (payload.master_budget_category_id !== undefined && payload.master_budget_category_id !== null) {
+      const parsed = parseInt(String(payload.master_budget_category_id), 10);
+      if (!isNaN(parsed) && parsed > 0) {
+        masterCatId = parsed;
+      }
+    }
+
+    let masterCatRecord: any = null;
+    if (masterCatId !== null) {
+      const [mc] = await sql`
+        SELECT id, name, is_active FROM master_budget_categories WHERE id = ${masterCatId} LIMIT 1
+      `;
+      if (!mc) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Kategori anggaran master tidak ditemukan.",
+        };
+      }
+      if (!mc.is_active) {
+        set.status = 400;
+        return {
+          status: "error",
+          message: "Kategori anggaran master yang dipilih sedang nonaktif.",
+        };
+      }
+      masterCatRecord = mc;
+    } else if (payload.name || payload.category_name) {
+      const nameStr = String(payload.name || payload.category_name).trim();
+      const [mc] = await sql`
+        SELECT id, name, is_active FROM master_budget_categories
+        WHERE (
+          LOWER(name) = LOWER(${nameStr})
+          OR (LOWER(${nameStr}) LIKE '%tiket%' AND LOWER(name) LIKE '%tiket%')
+          OR (LOWER(${nameStr}) LIKE '%hotel%' AND LOWER(name) LIKE '%akomodasi%')
+          OR (LOWER(${nameStr}) LIKE '%penginapan%' AND LOWER(name) LIKE '%akomodasi%')
+          OR (LOWER(${nameStr}) LIKE '%kuliner%' AND LOWER(name) LIKE '%makanan%')
+          OR (LOWER(${nameStr}) LIKE '%makan%' AND LOWER(name) LIKE '%makanan%')
+          OR (LOWER(${nameStr}) LIKE '%konsumsi%' AND LOWER(name) LIKE '%makanan%')
+          OR (LOWER(${nameStr}) LIKE '%transport%' AND LOWER(name) LIKE '%transportasi%')
+          OR (LOWER(${nameStr}) LIKE '%oleh%' AND LOWER(name) LIKE '%belanja%')
+          OR (LOWER(${nameStr}) LIKE '%belanja%' AND LOWER(name) LIKE '%belanja%')
+          OR (LOWER(${nameStr}) LIKE '%hiburan%' AND LOWER(name) LIKE '%hiburan%')
+        ) AND is_active = true
+        ORDER BY sort_order ASC
+        LIMIT 1
+      `;
+      if (mc) {
+        masterCatRecord = mc;
+        masterCatId = mc.id;
+      }
+    }
+
+    if (!masterCatRecord || masterCatId === null) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Kategori anggaran master wajib dipilih dan harus dalam status aktif.",
+      };
+    }
+
+    // Check duplicate master category in trip
+    const existing = await sql`
+      SELECT id FROM budget_categories
+      WHERE trip_id = ${tripId} AND master_budget_category_id = ${masterCatId}
+      LIMIT 1
+    `;
+
+    if (existing.length > 0) {
+      set.status = 400;
+      return {
+        status: "error",
+        message: `Kategori anggaran '${masterCatRecord.name}' sudah ada pada perjalanan ini.`,
+      };
+    }
+
+    const name = masterCatRecord.name;
     const allocatedRaw = payload.allocated_amount;
     const notes = payload.notes !== undefined ? (payload.notes ? String(payload.notes).trim() : null) : null;
-
-    if (!name) {
-      set.status = 400;
-      return {
-        status: "error",
-        message: "Nama kategori anggaran wajib diisi.",
-      };
-    }
-
-    if (name.length > 100) {
-      set.status = 400;
-      return {
-        status: "error",
-        message: "Nama kategori maksimal 100 karakter.",
-      };
-    }
 
     if (notes && notes.length > 500) {
       set.status = 400;
@@ -3128,26 +3331,11 @@ const app = new Elysia()
       };
     }
 
-    // Check duplicate category name in trip
-    const existing = await sql`
-      SELECT id FROM budget_categories
-      WHERE trip_id = ${tripId} AND LOWER(name) = LOWER(${name})
-      LIMIT 1
-    `;
-
-    if (existing.length > 0) {
-      set.status = 400;
-      return {
-        status: "error",
-        message: `Kategori anggaran dengan nama '${name}' sudah ada pada perjalanan ini.`,
-      };
-    }
-
     try {
       const [newCategory] = await sql`
-        INSERT INTO budget_categories (trip_id, name, allocated_amount, notes)
-        VALUES (${tripId}, ${name}, ${allocatedAmount}, ${notes})
-        RETURNING id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
+        INSERT INTO budget_categories (trip_id, master_budget_category_id, name, allocated_amount, notes)
+        VALUES (${tripId}, ${masterCatId}, ${name}, ${allocatedAmount}, ${notes})
+        RETURNING id, trip_id, master_budget_category_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
       `;
 
       set.status = 201;
@@ -3157,6 +3345,7 @@ const app = new Elysia()
         data: {
           ...newCategory,
           category_name: newCategory.name,
+          master_category_is_active: masterCatRecord.is_active,
           notes: newCategory.notes || null,
           spent_amount: 0,
           expense_count: 0,
@@ -3214,10 +3403,14 @@ const app = new Elysia()
       SELECT 
         bc.id, 
         bc.trip_id, 
-        bc.name, 
+        bc.master_budget_category_id,
+        mbc.name,
+        mbc.name AS category_name,
+        mbc.is_active AS master_category_is_active,
         bc.notes,
         bc.allocated_amount::numeric::float8 AS allocated_amount
       FROM budget_categories bc
+      JOIN master_budget_categories mbc ON mbc.id = bc.master_budget_category_id
       WHERE bc.id = ${categoryId} AND bc.trip_id = ${tripId}
       LIMIT 1
     `;
@@ -3277,9 +3470,16 @@ const app = new Elysia()
       }
 
       const existingCat = await sql`
-        SELECT id, name, notes, allocated_amount
-        FROM budget_categories
-        WHERE id = ${categoryId} AND trip_id = ${tripId}
+        SELECT
+          bc.id,
+          bc.master_budget_category_id,
+          bc.name,
+          bc.notes,
+          bc.allocated_amount,
+          mbc.is_active AS master_category_is_active
+        FROM budget_categories bc
+        JOIN master_budget_categories mbc ON mbc.id = bc.master_budget_category_id
+        WHERE bc.id = ${categoryId} AND bc.trip_id = ${tripId}
         LIMIT 1
       `;
 
@@ -3294,37 +3494,86 @@ const app = new Elysia()
       const current = existingCat[0];
       const payload = (body as Record<string, any>) || {};
 
-      let nameVal = current.name;
-      const rawName = payload.name !== undefined ? payload.name : payload.category_name;
-      if (rawName !== undefined) {
-        nameVal = String(rawName).trim();
-        if (!nameVal) {
-          set.status = 400;
-          return {
-            status: "error",
-            message: "Nama kategori anggaran tidak boleh kosong.",
-          };
-        }
-        if (nameVal.length > 100) {
-          set.status = 400;
-          return {
-            status: "error",
-            message: "Nama kategori maksimal 100 karakter.",
-          };
-        }
+      let masterCatId = current.master_budget_category_id;
+      let masterCatName = current.name;
+      let masterCatActive = current.master_category_is_active;
 
-        // Duplicate name check
-        const dupCheck = await sql`
-          SELECT id FROM budget_categories
-          WHERE trip_id = ${tripId} AND LOWER(name) = LOWER(${nameVal}) AND id != ${categoryId}
+      if (payload.master_budget_category_id !== undefined && payload.master_budget_category_id !== null) {
+        const parsed = parseInt(String(payload.master_budget_category_id), 10);
+        if (isNaN(parsed) || parsed <= 0) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "ID kategori budget master tidak valid.",
+          };
+        }
+        const [mc] = await sql`
+          SELECT id, name, is_active FROM master_budget_categories WHERE id = ${parsed} LIMIT 1
+        `;
+        if (!mc) {
+          set.status = 400;
+          return {
+            status: "error",
+            message: "Kategori budget master tidak ditemukan.",
+          };
+        }
+        if (parsed !== current.master_budget_category_id) {
+          if (!mc.is_active) {
+            set.status = 400;
+            return {
+              status: "error",
+              message: "Kategori budget master yang dipilih sedang nonaktif.",
+            };
+          }
+          // Duplicate check
+          const dupCheck = await sql`
+            SELECT id FROM budget_categories
+            WHERE trip_id = ${tripId} AND master_budget_category_id = ${parsed} AND id != ${categoryId}
+            LIMIT 1
+          `;
+          if (dupCheck.length > 0) {
+            set.status = 400;
+            return {
+              status: "error",
+              message: `Kategori anggaran '${mc.name}' sudah ada pada perjalanan ini.`,
+            };
+          }
+        }
+        masterCatId = parsed;
+        masterCatName = mc.name;
+        masterCatActive = mc.is_active;
+      } else if (payload.name !== undefined || payload.category_name !== undefined) {
+        const rawName = String(payload.name ?? payload.category_name).trim();
+        const [mc] = await sql`
+          SELECT id, name, is_active FROM master_budget_categories
+          WHERE LOWER(name) = LOWER(${rawName})
           LIMIT 1
         `;
-        if (dupCheck.length > 0) {
-          set.status = 400;
-          return {
-            status: "error",
-            message: `Kategori anggaran dengan nama '${nameVal}' sudah ada pada perjalanan ini.`,
-          };
+        if (mc) {
+          if (mc.id !== current.master_budget_category_id) {
+            if (!mc.is_active) {
+              set.status = 400;
+              return {
+                status: "error",
+                message: "Kategori budget master yang dipilih sedang nonaktif.",
+              };
+            }
+            const dupCheck = await sql`
+              SELECT id FROM budget_categories
+              WHERE trip_id = ${tripId} AND master_budget_category_id = ${mc.id} AND id != ${categoryId}
+              LIMIT 1
+            `;
+            if (dupCheck.length > 0) {
+              set.status = 400;
+              return {
+                status: "error",
+                message: `Kategori anggaran '${mc.name}' sudah ada pada perjalanan ini.`,
+              };
+            }
+          }
+          masterCatId = mc.id;
+          masterCatName = mc.name;
+          masterCatActive = mc.is_active;
         }
       }
 
@@ -3363,11 +3612,12 @@ const app = new Elysia()
         const [updated] = await sql`
           UPDATE budget_categories
           SET
-            name = ${nameVal},
+            master_budget_category_id = ${masterCatId},
+            name = ${masterCatName},
             allocated_amount = ${allocatedVal},
             notes = ${notesVal}
           WHERE id = ${categoryId} AND trip_id = ${tripId}
-          RETURNING id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
+          RETURNING id, trip_id, master_budget_category_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
         `;
 
         return {
@@ -3376,6 +3626,7 @@ const app = new Elysia()
           data: {
             ...updated,
             category_name: updated.name,
+            master_category_is_active: masterCatActive,
             notes: updated.notes || null,
           },
         };
@@ -4181,10 +4432,19 @@ const app = new Elysia()
 
       // Get categories for this trip
       const categories = await sql`
-        SELECT id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
-        FROM budget_categories
-        WHERE trip_id = ${tripId}
-        ORDER BY id ASC
+        SELECT
+          bc.id,
+          bc.trip_id,
+          bc.master_budget_category_id,
+          mbc.name,
+          mbc.name AS category_name,
+          mbc.is_active AS master_category_is_active,
+          bc.notes,
+          bc.allocated_amount::numeric::float8 AS allocated_amount
+        FROM budget_categories bc
+        JOIN master_budget_categories mbc ON mbc.id = bc.master_budget_category_id
+        WHERE bc.trip_id = ${tripId}
+        ORDER BY mbc.sort_order ASC, bc.id ASC
       `;
 
       const referenceBudgetPerMember = categories.reduce(
@@ -4718,17 +4978,40 @@ const app = new Elysia()
     `;
 
     const transportations = await sql`
-      SELECT id, trip_id, type, provider, departure, destination, departure_time, arrival_time, description
-      FROM transportations
-      WHERE trip_id = ${session.tripId}
-      ORDER BY departure_time ASC NULLS LAST, id ASC
+      SELECT
+        t.id,
+        t.trip_id,
+        t.master_transportation_type_id,
+        mtt.name AS type,
+        mtt.name AS master_type_name,
+        mtt.icon AS master_type_icon,
+        mtt.is_active AS master_type_is_active,
+        t.provider,
+        t.departure,
+        t.destination,
+        t.departure_time,
+        t.arrival_time,
+        t.description
+      FROM transportations t
+      JOIN master_transportation_types mtt ON mtt.id = t.master_transportation_type_id
+      WHERE t.trip_id = ${session.tripId}
+      ORDER BY t.departure_time ASC NULLS LAST, t.id ASC
     `;
 
     const budgetCategories = await sql`
-      SELECT id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
-      FROM budget_categories
-      WHERE trip_id = ${session.tripId}
-      ORDER BY id ASC
+      SELECT
+        bc.id,
+        bc.trip_id,
+        bc.master_budget_category_id,
+        mbc.name,
+        mbc.name AS category_name,
+        mbc.is_active AS master_category_is_active,
+        bc.notes,
+        bc.allocated_amount::numeric::float8 AS allocated_amount
+      FROM budget_categories bc
+      JOIN master_budget_categories mbc ON mbc.id = bc.master_budget_category_id
+      WHERE bc.trip_id = ${session.tripId}
+      ORDER BY mbc.sort_order ASC, bc.id ASC
     `;
 
     const totalPersonalAllocated = budgetCategories.reduce((sum, c) => sum + Number(c.allocated_amount), 0);
@@ -4781,10 +5064,19 @@ const app = new Elysia()
       `;
 
       const budgetCategories = await sql`
-        SELECT id, trip_id, name, notes, allocated_amount::numeric::float8 AS allocated_amount
-        FROM budget_categories
-        WHERE trip_id = ${session.tripId}
-        ORDER BY id ASC
+        SELECT
+          bc.id,
+          bc.trip_id,
+          bc.master_budget_category_id,
+          mbc.name,
+          mbc.name AS category_name,
+          mbc.is_active AS master_category_is_active,
+          bc.notes,
+          bc.allocated_amount::numeric::float8 AS allocated_amount
+        FROM budget_categories bc
+        JOIN master_budget_categories mbc ON mbc.id = bc.master_budget_category_id
+        WHERE bc.trip_id = ${session.tripId}
+        ORDER BY mbc.sort_order ASC, bc.id ASC
       `;
 
       const totalPersonalAllocated = budgetCategories.reduce((sum, c) => sum + Number(c.allocated_amount), 0);
@@ -5807,6 +6099,64 @@ const app = new Elysia()
     }
   })
 
+  // ── Master Data: User-Facing / Trip Form Endpoints ─────────────────────────
+
+  // GET /master/transportation-types - List active master transportation types (authenticated)
+  .get("/master/transportation-types", async ({ headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+    if (!session) {
+      set.status = 401;
+      return { status: "error", message: "Sesi tidak valid atau telah berakhir. Silakan login kembali." };
+    }
+
+    try {
+      const types = await sql`
+        SELECT id, name, icon, sort_order, is_active
+        FROM master_transportation_types
+        WHERE is_active = true
+        ORDER BY sort_order ASC, name ASC
+      `;
+
+      return {
+        status: "success",
+        data: types,
+      };
+    } catch (err: any) {
+      console.error("[Get Active Master Transportation Types Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat daftar jenis transportasi master." };
+    }
+  })
+
+  // GET /master/budget-categories - List active master budget categories (authenticated)
+  .get("/master/budget-categories", async ({ headers, set }) => {
+    const token = extractToken(headers as Record<string, string | undefined>);
+    const session = getSession(token);
+    if (!session) {
+      set.status = 401;
+      return { status: "error", message: "Sesi tidak valid atau telah berakhir. Silakan login kembali." };
+    }
+
+    try {
+      const categories = await sql`
+        SELECT id, name, description, sort_order, is_active
+        FROM master_budget_categories
+        WHERE is_active = true
+        ORDER BY sort_order ASC, name ASC
+      `;
+
+      return {
+        status: "success",
+        data: categories,
+      };
+    } catch (err: any) {
+      console.error("[Get Active Master Budget Categories Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Gagal memuat daftar kategori budget master." };
+    }
+  })
+
   // ── Data Master: Budget Categories ──────────────────────────────────────────
 
   // GET /admin/master/budget-categories - List master budget categories with usage count
@@ -5826,7 +6176,7 @@ const app = new Elysia()
           mbc.sort_order,
           mbc.created_at,
           mbc.updated_at,
-          (SELECT COUNT(*)::int FROM budget_categories bc WHERE bc.name = mbc.name) AS usage_count
+          (SELECT COUNT(*)::int FROM budget_categories bc WHERE bc.master_budget_category_id = mbc.id) AS usage_count
         FROM master_budget_categories mbc
         ORDER BY mbc.sort_order ASC, mbc.created_at ASC
       `;
@@ -5879,7 +6229,7 @@ const app = new Elysia()
         actorEmail: adminSession.email,
         action: "create_master_budget_category",
         entityType: "master_budget_category",
-        entityId: newCategory.id,
+        entityId: String(newCategory.id),
         details: { name: newCategory.name, description: newCategory.description },
       });
 
@@ -5903,6 +6253,12 @@ const app = new Elysia()
       return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
     }
 
+    const idInt = parseInt(String(id), 10);
+    if (isNaN(idInt) || idInt <= 0) {
+      set.status = 400;
+      return { status: "error", message: "ID kategori budget master tidak valid." };
+    }
+
     const payload = (body as Record<string, any>) || {};
     const name = payload.name !== undefined ? String(payload.name).trim() : undefined;
     const description = payload.description !== undefined ? (payload.description ? String(payload.description).trim() : null) : undefined;
@@ -5913,7 +6269,7 @@ const app = new Elysia()
       const [existing] = await sql`
         SELECT id, name, description, is_active, sort_order
         FROM master_budget_categories
-        WHERE id = ${id}
+        WHERE id = ${idInt}
         LIMIT 1
       `;
       if (!existing) {
@@ -5930,7 +6286,7 @@ const app = new Elysia()
         // Check duplicate name on another category
         const [duplicate] = await sql`
           SELECT id FROM master_budget_categories
-          WHERE LOWER(name) = ${name.toLowerCase()} AND id != ${id}
+          WHERE LOWER(name) = ${name.toLowerCase()} AND id != ${idInt}
           LIMIT 1
         `;
         if (duplicate) {
@@ -5951,16 +6307,25 @@ const app = new Elysia()
             is_active = ${updatedActive},
             sort_order = ${updatedSort},
             updated_at = NOW()
-        WHERE id = ${id}
+        WHERE id = ${idInt}
         RETURNING id, name, description, is_active, sort_order, updated_at
       `;
+
+      // Synchronize legacy text column in trip records so both remain consistent
+      if (name !== undefined) {
+        await sql`
+          UPDATE budget_categories
+          SET name = ${updatedName}
+          WHERE master_budget_category_id = ${idInt}
+        `;
+      }
 
       await logActivity({
         actorId: adminSession.userId,
         actorEmail: adminSession.email,
         action: "update_master_budget_category",
         entityType: "master_budget_category",
-        entityId: id,
+        entityId: String(idInt),
         details: { old: existing, new: updated },
       });
 
@@ -5983,27 +6348,33 @@ const app = new Elysia()
       return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
     }
 
+    const idInt = parseInt(String(id), 10);
+    if (isNaN(idInt) || idInt <= 0) {
+      set.status = 400;
+      return { status: "error", message: "ID kategori budget master tidak valid." };
+    }
+
     try {
       const [category] = await sql`
-        SELECT id, name FROM master_budget_categories WHERE id = ${id} LIMIT 1
+        SELECT id, name FROM master_budget_categories WHERE id = ${idInt} LIMIT 1
       `;
       if (!category) {
         set.status = 404;
         return { status: "error", message: "Kategori budget master tidak ditemukan." };
       }
 
-      // Check if any existing trips use a category with this name
+      // Check if any existing trips use this master category
       const [usage] = await sql`
-        SELECT COUNT(*)::int AS count FROM budget_categories WHERE name = ${category.name}
+        SELECT COUNT(*)::int AS count FROM budget_categories WHERE master_budget_category_id = ${idInt}
       `;
       const usageCount = usage?.count || 0;
 
       if (usageCount > 0) {
-        // Safe deactivation: do NOT delete, just mark inactive
+        // Safe deactivation: do NOT delete, mark inactive
         await sql`
           UPDATE master_budget_categories
           SET is_active = false, updated_at = NOW()
-          WHERE id = ${id}
+          WHERE id = ${idInt}
         `;
 
         await logActivity({
@@ -6011,7 +6382,7 @@ const app = new Elysia()
           actorEmail: adminSession.email,
           action: "deactivate_master_budget_category",
           entityType: "master_budget_category",
-          entityId: id,
+          entityId: String(idInt),
           details: { name: category.name, reason: `Used by ${usageCount} trip budget categories` },
         });
 
@@ -6023,14 +6394,14 @@ const app = new Elysia()
       }
 
       // Safe to delete if not used in any trips
-      await sql`DELETE FROM master_budget_categories WHERE id = ${id}`;
+      await sql`DELETE FROM master_budget_categories WHERE id = ${idInt}`;
 
       await logActivity({
         actorId: adminSession.userId,
         actorEmail: adminSession.email,
         action: "delete_master_budget_category",
         entityType: "master_budget_category",
-        entityId: id,
+        entityId: String(idInt),
         details: { name: category.name },
       });
 
@@ -6065,7 +6436,7 @@ const app = new Elysia()
           mtt.sort_order,
           mtt.created_at,
           mtt.updated_at,
-          (SELECT COUNT(*)::int FROM transportations t WHERE t.type = mtt.name) AS usage_count
+          (SELECT COUNT(*)::int FROM transportations t WHERE t.master_transportation_type_id = mtt.id) AS usage_count
         FROM master_transportation_types mtt
         ORDER BY mtt.sort_order ASC, mtt.created_at ASC
       `;
@@ -6118,7 +6489,7 @@ const app = new Elysia()
         actorEmail: adminSession.email,
         action: "create_master_transportation_type",
         entityType: "master_transportation_type",
-        entityId: newType.id,
+        entityId: String(newType.id),
         details: { name: newType.name, icon: newType.icon },
       });
 
@@ -6142,6 +6513,12 @@ const app = new Elysia()
       return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
     }
 
+    const idInt = parseInt(String(id), 10);
+    if (isNaN(idInt) || idInt <= 0) {
+      set.status = 400;
+      return { status: "error", message: "ID jenis transportasi master tidak valid." };
+    }
+
     const payload = (body as Record<string, any>) || {};
     const name = payload.name !== undefined ? String(payload.name).trim() : undefined;
     const icon = payload.icon !== undefined ? String(payload.icon).trim() : undefined;
@@ -6152,7 +6529,7 @@ const app = new Elysia()
       const [existing] = await sql`
         SELECT id, name, icon, is_active, sort_order
         FROM master_transportation_types
-        WHERE id = ${id}
+        WHERE id = ${idInt}
         LIMIT 1
       `;
       if (!existing) {
@@ -6168,7 +6545,7 @@ const app = new Elysia()
 
         const [duplicate] = await sql`
           SELECT id FROM master_transportation_types
-          WHERE LOWER(name) = ${name.toLowerCase()} AND id != ${id}
+          WHERE LOWER(name) = ${name.toLowerCase()} AND id != ${idInt}
           LIMIT 1
         `;
         if (duplicate) {
@@ -6189,16 +6566,25 @@ const app = new Elysia()
             is_active = ${updatedActive},
             sort_order = ${updatedSort},
             updated_at = NOW()
-        WHERE id = ${id}
+        WHERE id = ${idInt}
         RETURNING id, name, icon, is_active, sort_order, updated_at
       `;
+
+      // Synchronize legacy text column in trip records so both remain consistent
+      if (name !== undefined) {
+        await sql`
+          UPDATE transportations
+          SET type = ${updatedName}
+          WHERE master_transportation_type_id = ${idInt}
+        `;
+      }
 
       await logActivity({
         actorId: adminSession.userId,
         actorEmail: adminSession.email,
         action: "update_master_transportation_type",
         entityType: "master_transportation_type",
-        entityId: id,
+        entityId: String(idInt),
         details: { old: existing, new: updated },
       });
 
@@ -6221,9 +6607,15 @@ const app = new Elysia()
       return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
     }
 
+    const idInt = parseInt(String(id), 10);
+    if (isNaN(idInt) || idInt <= 0) {
+      set.status = 400;
+      return { status: "error", message: "ID jenis transportasi master tidak valid." };
+    }
+
     try {
       const [transportType] = await sql`
-        SELECT id, name FROM master_transportation_types WHERE id = ${id} LIMIT 1
+        SELECT id, name FROM master_transportation_types WHERE id = ${idInt} LIMIT 1
       `;
       if (!transportType) {
         set.status = 404;
@@ -6231,7 +6623,7 @@ const app = new Elysia()
       }
 
       const [usage] = await sql`
-        SELECT COUNT(*)::int AS count FROM transportations WHERE type = ${transportType.name}
+        SELECT COUNT(*)::int AS count FROM transportations WHERE master_transportation_type_id = ${idInt}
       `;
       const usageCount = usage?.count || 0;
 
@@ -6239,7 +6631,7 @@ const app = new Elysia()
         await sql`
           UPDATE master_transportation_types
           SET is_active = false, updated_at = NOW()
-          WHERE id = ${id}
+          WHERE id = ${idInt}
         `;
 
         await logActivity({
@@ -6247,7 +6639,7 @@ const app = new Elysia()
           actorEmail: adminSession.email,
           action: "deactivate_master_transportation_type",
           entityType: "master_transportation_type",
-          entityId: id,
+          entityId: String(idInt),
           details: { name: transportType.name, reason: `Used by ${usageCount} trip transportations` },
         });
 
@@ -6258,14 +6650,14 @@ const app = new Elysia()
         };
       }
 
-      await sql`DELETE FROM master_transportation_types WHERE id = ${id}`;
+      await sql`DELETE FROM master_transportation_types WHERE id = ${idInt}`;
 
       await logActivity({
         actorId: adminSession.userId,
         actorEmail: adminSession.email,
         action: "delete_master_transportation_type",
         entityType: "master_transportation_type",
-        entityId: id,
+        entityId: String(idInt),
         details: { name: transportType.name },
       });
 
@@ -6512,22 +6904,36 @@ const app = new Elysia()
       `;
 
       const transportations = await sql`
-        SELECT id, type, provider, departure, destination, departure_time, arrival_time, description
-        FROM transportations
-        WHERE trip_id = ${id}
-        ORDER BY departure_time ASC NULLS LAST, id ASC
+        SELECT
+          t.id,
+          t.master_transportation_type_id,
+          mtt.name AS type,
+          mtt.name AS master_type_name,
+          mtt.icon AS master_type_icon,
+          t.provider,
+          t.departure,
+          t.destination,
+          t.departure_time,
+          t.arrival_time,
+          t.description
+        FROM transportations t
+        JOIN master_transportation_types mtt ON mtt.id = t.master_transportation_type_id
+        WHERE t.trip_id = ${id}
+        ORDER BY t.departure_time ASC NULLS LAST, t.id ASC
       `;
 
       const budgetCategories = await sql`
         SELECT
           bc.id,
-          bc.name,
+          bc.master_budget_category_id,
+          mbc.name,
           bc.allocated_amount,
           bc.notes,
           (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE budget_category_id = bc.id) AS spent_amount
         FROM budget_categories bc
+        JOIN master_budget_categories mbc ON mbc.id = bc.master_budget_category_id
         WHERE bc.trip_id = ${id}
-        ORDER BY bc.name ASC
+        ORDER BY mbc.sort_order ASC, mbc.name ASC
       `;
 
       const [checklistCount] = await sql`

@@ -67,11 +67,16 @@ export async function POST(
     }
 
     const body = await req.json();
-    const { name, allocated_amount, notes } = body;
+    const { master_budget_category_id, name, allocated_amount, notes } = body;
 
-    if (!name || !name.trim()) {
+    const parsedMasterId =
+      master_budget_category_id !== undefined && master_budget_category_id !== null
+        ? Number(master_budget_category_id)
+        : undefined;
+
+    if (!parsedMasterId && (!name || !String(name).trim())) {
       return NextResponse.json(
-        { status: "error", message: "Nama kategori anggaran wajib diisi." },
+        { status: "error", message: "Kategori anggaran wajib dipilih." },
         { status: 400 }
       );
     }
@@ -85,7 +90,8 @@ export async function POST(
     }
 
     const result = await createBudgetCategoryWithApi(sessionCookie.value, id, {
-      name: name.trim(),
+      master_budget_category_id: parsedMasterId,
+      name: name ? String(name).trim() : undefined,
       allocated_amount: parsedAllocated,
       notes: notes !== undefined ? (notes ? String(notes).trim() : null) : undefined,
     });

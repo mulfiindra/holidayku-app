@@ -1,13 +1,18 @@
 export interface BudgetCategory {
   id: string;
   trip_id: string;
+  master_budget_category_id?: number;
   name: string;
+  category_name?: string;
+  master_category_is_active?: boolean;
   notes?: string | null;
   allocated_amount: number; // Reference allocation per member
 }
 
 export interface BudgetCategoryInput {
-  name: string;
+  master_budget_category_id?: number;
+  name?: string;
+  category_name?: string;
   allocated_amount: number;
   notes?: string | null;
 }

@@ -31,19 +31,9 @@ import {
 } from "lucide-react";
 import type { Trip } from "@/lib/trips";
 import type { Transportation } from "@/lib/transportations";
+import type { MasterTransportationType } from "@/lib/admin-api";
 import { useToast } from "@/context/ToastContext";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
-
-const TRANSPORT_TYPES = [
-  { key: "all", label: "Semua Moda", icon: Navigation },
-  { key: "flight", label: "Penerbangan", icon: Plane, bg: "bg-blue-50 text-blue-600 border-blue-200" },
-  { key: "train", label: "Kereta Api", icon: Train, bg: "bg-emerald-50 text-emerald-600 border-emerald-200" },
-  { key: "car", label: "Sewa Mobil", icon: Car, bg: "bg-purple-50 text-purple-600 border-purple-200" },
-  { key: "motorbike", label: "Sewa Motor", icon: Motorbike, bg: "bg-gray-50 text-gray-600 border-gray-200" },
-  { key: "bus", label: "Bus / Shuttle", icon: Bus, bg: "bg-amber-50 text-amber-600 border-amber-200" },
-  { key: "ferry", label: "Kapal / Ferry", icon: Ship, bg: "bg-cyan-50 text-cyan-600 border-cyan-200" },
-  { key: "other", label: "Lainnya", icon: Navigation, bg: "bg-gray-50 text-gray-600 border-gray-200" },
-] as const;
 
 export default function TransportationPage() {
   const { showToast } = useToast();
@@ -53,6 +43,10 @@ export default function TransportationPage() {
   const [selectedTripId, setSelectedTripId] = useState<string>("");
   const [isLoadingTrips, setIsLoadingTrips] = useState(true);
   const [tripsError, setTripsError] = useState<string | null>(null);
+
+  // Master Transportation Types state
+  const [masterTypes, setMasterTypes] = useState<MasterTransportationType[]>([]);
+  const [isLoadingMasterTypes, setIsLoadingMasterTypes] = useState(false);
 
   // Transportation items state
   const [transportations, setTransportations] = useState<Transportation[]>([]);
@@ -65,7 +59,8 @@ export default function TransportationPage() {
   // Form Modal state (Add / Edit)
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingTransport, setEditingTransport] = useState<Transportation | null>(null);
-  const [formType, setFormType] = useState<string>("flight");
+  const [formMasterTypeId, setFormMasterTypeId] = useState<number | null>(null);
+  const [formType, setFormType] = useState<string>("");
   const [formProvider, setFormProvider] = useState("");
   const [formDeparture, setFormDeparture] = useState("");
   const [formDestination, setFormDestination] = useState("");
@@ -114,8 +109,27 @@ export default function TransportationPage() {
     }
   };
 
+  // Fetch active master transportation types
+  const fetchMasterTypes = async () => {
+    setIsLoadingMasterTypes(true);
+    try {
+      const res = await fetch("/api/master/transportation-types", {
+        headers: { "Cache-Control": "no-cache" },
+      });
+      const data = await res.json();
+      if (res.ok && data.status === "success") {
+        setMasterTypes(data.data || []);
+      }
+    } catch (err) {
+      console.error("[Fetch Master Types Error]", err);
+    } finally {
+      setIsLoadingMasterTypes(false);
+    }
+  };
+
   useEffect(() => {
     fetchTrips();
+    fetchMasterTypes();
   }, []);
 
   const selectedTrip = useMemo(() => {
@@ -164,18 +178,47 @@ export default function TransportationPage() {
   // Filtered transportations
   const filteredTransportations = useMemo(() => {
     if (selectedTypeFilter === "all") return transportations;
-    return transportations.filter((t) => t.type.toLowerCase() === selectedTypeFilter.toLowerCase());
+    return transportations.filter((t) => {
+      if (t.master_transportation_type_id !== undefined && t.master_transportation_type_id !== null) {
+        if (String(t.master_transportation_type_id) === selectedTypeFilter) return true;
+      }
+      return (t.master_type_name || t.type).toLowerCase() === selectedTypeFilter.toLowerCase();
+    });
   }, [transportations, selectedTypeFilter]);
 
+  // Dynamic icon helper
+  const getIconForType = (nameOrIcon?: string | null) => {
+    const lower = (nameOrIcon || "").toLowerCase();
+    if (lower.includes("pesawat") || lower.includes("flight") || lower.includes("plane")) return Plane;
+    if (lower.includes("kereta") || lower.includes("train")) return Train;
+    if (lower.includes("mobil") || lower.includes("car")) return Car;
+    if (lower.includes("motor") || lower.includes("bike")) return Motorbike;
+    if (lower.includes("bus") || lower.includes("shuttle")) return Bus;
+    if (lower.includes("kapal") || lower.includes("ferry") || lower.includes("boat") || lower.includes("ship")) return Ship;
+    return Navigation;
+  };
+
+  // Dynamic badge color helper
+  const getBadgeForType = (name?: string | null) => {
+    const lower = (name || "").toLowerCase();
+    if (lower.includes("pesawat") || lower.includes("flight")) return "bg-blue-50 text-blue-600 border-blue-200";
+    if (lower.includes("kereta") || lower.includes("train")) return "bg-emerald-50 text-emerald-600 border-emerald-200";
+    if (lower.includes("mobil") || lower.includes("car")) return "bg-purple-50 text-purple-600 border-purple-200";
+    if (lower.includes("motor")) return "bg-gray-50 text-gray-600 border-gray-200";
+    if (lower.includes("bus")) return "bg-amber-50 text-amber-600 border-amber-200";
+    if (lower.includes("kapal") || lower.includes("ferry")) return "bg-cyan-50 text-cyan-600 border-cyan-200";
+    return "bg-orange-50 text-orange-600 border-orange-200";
+  };
+
   // Helpers for type info & badge
-  const getTypeMeta = (typeKey: string) => {
-    const found = TRANSPORT_TYPES.find((t) => t.key === typeKey.toLowerCase());
-    if (found && found.key !== "all") return found;
+  const getTypeMeta = (itemOrName: Transportation | string) => {
+    const typeName = typeof itemOrName === "string" ? itemOrName : (itemOrName.master_type_name || itemOrName.type);
+    const iconName = typeof itemOrName === "string" ? itemOrName : (itemOrName.master_type_icon || itemOrName.type);
     return {
-      key: typeKey,
-      label: typeKey.charAt(0).toUpperCase() + typeKey.slice(1),
-      icon: Navigation,
-      bg: "bg-gray-50 text-gray-700 border-gray-200",
+      key: typeName,
+      label: typeName.charAt(0).toUpperCase() + typeName.slice(1),
+      icon: getIconForType(iconName),
+      bg: getBadgeForType(typeName),
     };
   };
 
@@ -232,7 +275,9 @@ export default function TransportationPage() {
   const handleOpenAdd = () => {
     if (!selectedTrip) return;
     setEditingTransport(null);
-    setFormType("flight");
+    const defaultMaster = masterTypes.length > 0 ? masterTypes[0] : null;
+    setFormMasterTypeId(defaultMaster ? defaultMaster.id : null);
+    setFormType(defaultMaster ? defaultMaster.name : "");
     setFormProvider("");
     setFormDeparture("");
     setFormDestination("");
@@ -248,7 +293,8 @@ export default function TransportationPage() {
   // Open Edit modal
   const handleOpenEdit = (item: Transportation) => {
     setEditingTransport(item);
-    setFormType(item.type || "flight");
+    setFormMasterTypeId(item.master_transportation_type_id || null);
+    setFormType(item.master_type_name || item.type || "");
     setFormProvider(item.provider || "");
     setFormDeparture(item.departure || "");
     setFormDestination(item.destination || "");
@@ -264,7 +310,7 @@ export default function TransportationPage() {
     e.preventDefault();
     if (!selectedTrip) return;
 
-    if (!formType.trim()) {
+    if (!formMasterTypeId && !formType.trim()) {
       setFormError("Jenis transportasi wajib dipilih.");
       return;
     }
@@ -282,6 +328,7 @@ export default function TransportationPage() {
     setFormError(null);
 
     const payload = {
+      master_transportation_type_id: formMasterTypeId,
       type: formType.trim(),
       provider: formProvider.trim() || null,
       departure: formDeparture.trim() || null,
@@ -555,30 +602,56 @@ export default function TransportationPage() {
         <div className="space-y-4">
           {/* Transportation Mode Tabs Filter */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 no-scrollbar">
-            {TRANSPORT_TYPES.map((typeObj) => {
-              const Icon = typeObj.icon;
-              const count =
-                typeObj.key === "all"
-                  ? transportations.length
-                  : transportations.filter((t) => t.type.toLowerCase() === typeObj.key).length;
+            <button
+              type="button"
+              onClick={() => setSelectedTypeFilter("all")}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border flex items-center gap-2 ${
+                selectedTypeFilter === "all"
+                  ? "bg-[#FFF7ED] text-[#EA580C] border-[#FFEDD5] shadow-2xs"
+                  : "bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-gray-50"
+              }`}
+            >
+              <Navigation size={14} className={selectedTypeFilter === "all" ? "text-[#F97316]" : "text-gray-400"} />
+              <span>Semua Moda</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                  selectedTypeFilter === "all" ? "bg-[#EA580C] text-white" : "bg-gray-100 text-gray-600"
+                }`}
+              >
+                {transportations.length}
+              </span>
+            </button>
 
-              const isActive = selectedTypeFilter === typeObj.key;
+            {masterTypes.map((mt) => {
+              const Icon = getIconForType(mt.icon || mt.name);
+              const count = transportations.filter(
+                (t) =>
+                  (t.master_transportation_type_id !== null &&
+                    t.master_transportation_type_id !== undefined &&
+                    t.master_transportation_type_id === mt.id) ||
+                  (t.master_type_name || t.type).toLowerCase() === mt.name.toLowerCase()
+              ).length;
+              const isActive =
+                selectedTypeFilter === String(mt.id) ||
+                selectedTypeFilter.toLowerCase() === mt.name.toLowerCase();
 
               return (
                 <button
-                  key={typeObj.key}
+                  key={mt.id}
                   type="button"
-                  onClick={() => setSelectedTypeFilter(typeObj.key)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border flex items-center gap-2 ${isActive
-                    ? "bg-[#FFF7ED] text-[#EA580C] border-[#FFEDD5] shadow-2xs"
-                    : "bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-gray-50"
-                    }`}
+                  onClick={() => setSelectedTypeFilter(String(mt.id))}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border flex items-center gap-2 ${
+                    isActive
+                      ? "bg-[#FFF7ED] text-[#EA580C] border-[#FFEDD5] shadow-2xs"
+                      : "bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-gray-50"
+                  }`}
                 >
                   <Icon size={14} className={isActive ? "text-[#F97316]" : "text-gray-400"} />
-                  <span>{typeObj.label}</span>
+                  <span>{mt.name}</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${isActive ? "bg-[#EA580C] text-white" : "bg-gray-100 text-gray-600"
-                      }`}
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                      isActive ? "bg-[#EA580C] text-white" : "bg-gray-100 text-gray-600"
+                    }`}
                   >
                     {count}
                   </span>
@@ -805,18 +878,34 @@ export default function TransportationPage() {
                 </label>
                 <div className="relative">
                   <select
-                    value={formType}
-                    onChange={(e) => setFormType(e.target.value)}
+                    value={formMasterTypeId !== null ? String(formMasterTypeId) : ""}
+                    onChange={(e) => {
+                      const idNum = Number(e.target.value);
+                      setFormMasterTypeId(idNum);
+                      const found = masterTypes.find((m) => m.id === idNum);
+                      if (found) {
+                        setFormType(found.name);
+                      }
+                    }}
                     required
                     className="w-full appearance-none px-3.5 py-2.5 bg-white border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] transition-colors cursor-pointer"
                   >
-                    <option value="flight">✈️ Penerbangan (Flight)</option>
-                    <option value="train">🚆 Kereta Api (Train)</option>
-                    <option value="car">🚗 Sewa Mobil / Rental (Car)</option>
-                    <option value="motorbike">🛵 Sewa Motor (Motorbike)</option>
-                    <option value="bus">🚌 Bus / Shuttle / Travel</option>
-                    <option value="ferry">🚢 Kapal Laut / Ferry</option>
-                    <option value="other">🧭 Transportasi Lainnya</option>
+                    <option value="" disabled>
+                      -- Pilih Jenis Moda Transportasi --
+                    </option>
+                    {/* If editing an existing item whose master is inactive, keep displaying it */}
+                    {editingTransport &&
+                      editingTransport.master_transportation_type_id &&
+                      !masterTypes.some((m) => m.id === editingTransport.master_transportation_type_id) && (
+                        <option value={String(editingTransport.master_transportation_type_id)}>
+                          {editingTransport.master_type_name || editingTransport.type} (Nonaktif)
+                        </option>
+                      )}
+                    {masterTypes.map((mt) => (
+                      <option key={mt.id} value={String(mt.id)}>
+                        {mt.name}
+                      </option>
+                    ))}
                   </select>
                   <ChevronDown
                     size={16}
