@@ -274,33 +274,47 @@ export default function TransportationPage() {
   // Open Add modal
   const handleOpenAdd = () => {
     if (!selectedTrip) return;
-    setEditingTransport(null);
-    const defaultMaster = masterTypes.length > 0 ? masterTypes[0] : null;
-    setFormMasterTypeId(defaultMaster ? defaultMaster.id : null);
-    setFormType(defaultMaster ? defaultMaster.name : "");
-    setFormProvider("");
-    setFormDeparture("");
-    setFormDestination("");
+    if (editingTransport) {
+      setEditingTransport(null);
+      const defaultMaster = masterTypes.length > 0 ? masterTypes[0] : null;
+      setFormMasterTypeId(defaultMaster ? defaultMaster.id : null);
+      setFormType(defaultMaster ? defaultMaster.name : "");
+      setFormProvider("");
+      setFormDeparture("");
+      setFormDestination("");
 
-    const tripStartIso = String(selectedTrip.start_date).split("T")[0];
-    setFormDepTime(`${tripStartIso}T08:00`);
-    setFormArrTime("");
-    setFormDescription("");
+      const tripStartIso = String(selectedTrip.start_date).split("T")[0];
+      setFormDepTime(`${tripStartIso}T08:00`);
+      setFormArrTime("");
+      setFormDescription("");
+    } else {
+      if (!formMasterTypeId && !formType) {
+        const defaultMaster = masterTypes.length > 0 ? masterTypes[0] : null;
+        setFormMasterTypeId(defaultMaster ? defaultMaster.id : null);
+        setFormType(defaultMaster ? defaultMaster.name : "");
+      }
+      if (!formDepTime) {
+        const tripStartIso = String(selectedTrip.start_date).split("T")[0];
+        setFormDepTime(`${tripStartIso}T08:00`);
+      }
+    }
     setFormError(null);
     setIsFormOpen(true);
   };
 
   // Open Edit modal
   const handleOpenEdit = (item: Transportation) => {
-    setEditingTransport(item);
-    setFormMasterTypeId(item.master_transportation_type_id || null);
-    setFormType(item.master_type_name || item.type || "");
-    setFormProvider(item.provider || "");
-    setFormDeparture(item.departure || "");
-    setFormDestination(item.destination || "");
-    setFormDepTime(toLocalInputValue(item.departure_time));
-    setFormArrTime(toLocalInputValue(item.arrival_time));
-    setFormDescription(item.description || "");
+    if (editingTransport?.id !== item.id) {
+      setEditingTransport(item);
+      setFormMasterTypeId(item.master_transportation_type_id || null);
+      setFormType(item.master_type_name || item.type || "");
+      setFormProvider(item.provider || "");
+      setFormDeparture(item.departure || "");
+      setFormDestination(item.destination || "");
+      setFormDepTime(toLocalInputValue(item.departure_time));
+      setFormArrTime(toLocalInputValue(item.arrival_time));
+      setFormDescription(item.description || "");
+    }
     setFormError(null);
     setIsFormOpen(true);
   };
@@ -402,6 +416,15 @@ export default function TransportationPage() {
       }
 
       setIsFormOpen(false);
+      setEditingTransport(null);
+      setFormProvider("");
+      setFormDeparture("");
+      setFormDestination("");
+      setFormDepTime("");
+      setFormArrTime("");
+      setFormDescription("");
+      setFormMasterTypeId(null);
+      setFormType("");
       await fetchTransportations(selectedTrip.id);
     } catch (err) {
       console.error("[Submit Transportation Error]", err);
@@ -832,9 +855,12 @@ export default function TransportationPage() {
 
       {/* ── MODAL: TAMBAH / EDIT TRANSPORTASI ───────────────────────────── */}
       {isFormOpen && selectedTrip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+        <div
+          onClick={() => !isSubmitting && setIsFormOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200 cursor-pointer"
+        >
           <div
-            className="bg-white rounded-2xl max-w-lg w-full border border-[#E5E7EB] shadow-xl overflow-hidden flex flex-col max-h-[90vh]"
+            className="bg-white rounded-2xl max-w-lg w-full border border-[#E5E7EB] shadow-xl overflow-hidden flex flex-col max-h-[90vh] cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -1030,9 +1056,12 @@ export default function TransportationPage() {
 
       {/* ── MODAL: KONFIRMASI HAPUS ─────────────────────────────────────── */}
       {selectedForDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+        <div
+          onClick={() => !isDeleting && setSelectedForDelete(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200 cursor-pointer"
+        >
           <div
-            className="bg-white rounded-2xl max-w-md w-full border border-[#E5E7EB] shadow-xl p-6 text-center space-y-4"
+            className="bg-white rounded-2xl max-w-md w-full border border-[#E5E7EB] shadow-xl p-6 text-center space-y-4 cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto border border-red-100">

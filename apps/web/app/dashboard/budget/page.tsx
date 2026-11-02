@@ -232,26 +232,38 @@ export default function BudgetPage() {
 
   // ── Open Category Modal ──
   const handleOpenAddCategory = () => {
-    setEditingCategory(null);
-    // Find first master category not already present in categories of this trip
-    const usedMasterIds = new Set(categories.map((c) => c.master_budget_category_id).filter(Boolean));
-    const available = masterCategories.find((mc) => !usedMasterIds.has(mc.id));
-    const initialMaster = available || masterCategories[0] || null;
+    if (editingCategory) {
+      setEditingCategory(null);
+      // Find first master category not already present in categories of this trip
+      const usedMasterIds = new Set(categories.map((c) => c.master_budget_category_id).filter(Boolean));
+      const available = masterCategories.find((mc) => !usedMasterIds.has(mc.id));
+      const initialMaster = available || masterCategories[0] || null;
 
-    setCatMasterId(initialMaster ? initialMaster.id : null);
-    setCatName(initialMaster ? initialMaster.name : "");
-    setCatAllocated("");
-    setCatNotes("");
+      setCatMasterId(initialMaster ? initialMaster.id : null);
+      setCatName(initialMaster ? initialMaster.name : "");
+      setCatAllocated("");
+      setCatNotes("");
+    } else {
+      if (!catMasterId && !catName) {
+        const usedMasterIds = new Set(categories.map((c) => c.master_budget_category_id).filter(Boolean));
+        const available = masterCategories.find((mc) => !usedMasterIds.has(mc.id));
+        const initialMaster = available || masterCategories[0] || null;
+        setCatMasterId(initialMaster ? initialMaster.id : null);
+        setCatName(initialMaster ? initialMaster.name : "");
+      }
+    }
     setCatFormError(null);
     setIsCatModalOpen(true);
   };
 
   const handleOpenEditCategory = (cat: BudgetCategory) => {
-    setEditingCategory(cat);
-    setCatMasterId(cat.master_budget_category_id || null);
-    setCatName(cat.category_name || cat.name || "");
-    setCatAllocated(String(cat.allocated_amount));
-    setCatNotes(cat.notes || "");
+    if (editingCategory?.id !== cat.id) {
+      setEditingCategory(cat);
+      setCatMasterId(cat.master_budget_category_id || null);
+      setCatName(cat.category_name || cat.name || "");
+      setCatAllocated(String(cat.allocated_amount));
+      setCatNotes(cat.notes || "");
+    }
     setCatFormError(null);
     setIsCatModalOpen(true);
   };
@@ -300,6 +312,11 @@ export default function BudgetPage() {
         } else {
           showToast({ message: "Kategori anggaran berhasil diperbarui.", type: "success" });
           setIsCatModalOpen(false);
+          setEditingCategory(null);
+          setCatMasterId(null);
+          setCatName("");
+          setCatAllocated("");
+          setCatNotes("");
           await fetchTripBudgetData(selectedTrip.id);
         }
       } else {
@@ -319,6 +336,11 @@ export default function BudgetPage() {
         } else {
           showToast({ message: "Kategori anggaran berhasil ditambahkan.", type: "success" });
           setIsCatModalOpen(false);
+          setEditingCategory(null);
+          setCatMasterId(null);
+          setCatName("");
+          setCatAllocated("");
+          setCatNotes("");
           await fetchTripBudgetData(selectedTrip.id);
         }
       }
@@ -398,26 +420,41 @@ export default function BudgetPage() {
   // ── Open Expense Modal ──
   const handleOpenAddExpense = (presetCategoryId?: string) => {
     if (!selectedTrip) return;
-    setEditingExpense(null);
-    setExpDescription("");
-    setExpCategoryId(presetCategoryId || (categories[0]?.id || ""));
-    setExpAmount("");
+    if (editingExpense) {
+      setEditingExpense(null);
+      setExpDescription("");
+      setExpCategoryId(presetCategoryId || (categories[0]?.id || ""));
+      setExpAmount("");
 
-    // Default to today or trip start date
-    const today = new Date().toISOString().split("T")[0];
-    const tripStartIso = String(selectedTrip.start_date).split("T")[0];
-    setExpDate(today >= tripStartIso ? today : tripStartIso);
+      // Default to today or trip start date
+      const today = new Date().toISOString().split("T")[0];
+      const tripStartIso = String(selectedTrip.start_date).split("T")[0];
+      setExpDate(today >= tripStartIso ? today : tripStartIso);
+    } else {
+      if (presetCategoryId && expCategoryId !== presetCategoryId) {
+        setExpCategoryId(presetCategoryId);
+      } else if (!expCategoryId) {
+        setExpCategoryId(categories[0]?.id || "");
+      }
+      if (!expDate) {
+        const today = new Date().toISOString().split("T")[0];
+        const tripStartIso = String(selectedTrip.start_date).split("T")[0];
+        setExpDate(today >= tripStartIso ? today : tripStartIso);
+      }
+    }
 
     setExpFormError(null);
     setIsExpModalOpen(true);
   };
 
   const handleOpenEditExpense = (exp: Expense) => {
-    setEditingExpense(exp);
-    setExpDescription(exp.description);
-    setExpCategoryId(exp.budget_category_id);
-    setExpAmount(String(exp.amount));
-    setExpDate(exp.expense_date ? String(exp.expense_date).split("T")[0] : "");
+    if (editingExpense?.id !== exp.id) {
+      setEditingExpense(exp);
+      setExpDescription(exp.description);
+      setExpCategoryId(exp.budget_category_id);
+      setExpAmount(String(exp.amount));
+      setExpDate(exp.expense_date ? String(exp.expense_date).split("T")[0] : "");
+    }
     setExpFormError(null);
     setIsExpModalOpen(true);
   };
@@ -475,6 +512,11 @@ export default function BudgetPage() {
         } else {
           showToast({ message: "Pengeluaran pribadi berhasil diperbarui.", type: "success" });
           setIsExpModalOpen(false);
+          setEditingExpense(null);
+          setExpDescription("");
+          setExpAmount("");
+          setExpDate("");
+          setExpCategoryId("");
           await fetchTripBudgetData(selectedTrip.id);
         }
       } else {
@@ -499,6 +541,11 @@ export default function BudgetPage() {
         } else {
           showToast({ message: "Pengeluaran pribadi berhasil dicatat.", type: "success" });
           setIsExpModalOpen(false);
+          setEditingExpense(null);
+          setExpDescription("");
+          setExpAmount("");
+          setExpDate("");
+          setExpCategoryId("");
           await fetchTripBudgetData(selectedTrip.id);
         }
       }
@@ -1059,8 +1106,14 @@ export default function BudgetPage() {
 
       {/* ── MODAL: TAMBAH / EDIT KATEGORI ─────────────────────────────────── */}
       {isCatModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-md p-6 space-y-5">
+        <div
+          onClick={() => !isSubmittingCat && setIsCatModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-md p-6 space-y-5 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
                 <Tag size={18} className="text-[#F97316]" />
@@ -1200,8 +1253,14 @@ export default function BudgetPage() {
 
       {/* ── MODAL: CATAT / EDIT PENGELUARAN ────────────────────────────────── */}
       {isExpModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-md p-6 space-y-5">
+        <div
+          onClick={() => !isSubmittingExp && setIsExpModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-md p-6 space-y-5 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
                 <Receipt size={18} className="text-[#F97316]" />
@@ -1333,8 +1392,14 @@ export default function BudgetPage() {
 
       {/* ── MODAL KONFIRMASI HAPUS KATEGORI ─────────────────────────────────── */}
       {catToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-sm p-6 space-y-4">
+        <div
+          onClick={() => !isDeletingCat && setCatToDelete(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-sm p-6 space-y-4 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mx-auto border border-red-100">
               <AlertTriangle size={24} />
             </div>
@@ -1381,8 +1446,14 @@ export default function BudgetPage() {
 
       {/* ── MODAL KONFIRMASI HAPUS PENGELUARAN ──────────────────────────────── */}
       {expToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-sm p-6 space-y-4">
+        <div
+          onClick={() => !isDeletingExp && setExpToDelete(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-sm p-6 space-y-4 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mx-auto border border-red-100">
               <Trash2 size={24} />
             </div>

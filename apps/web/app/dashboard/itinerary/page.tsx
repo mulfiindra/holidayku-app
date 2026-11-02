@@ -221,25 +221,32 @@ export default function ItineraryPage() {
   // Handle open add modal
   const handleOpenAdd = (defaultDate?: string) => {
     if (!selectedTrip) return;
-    setEditingItinerary(null);
-    const tripStartIso = String(selectedTrip.start_date).split("T")[0];
-    setFormDate(defaultDate || tripStartIso);
-    setFormTime("");
-    setFormActivity("");
-    setFormLocation("");
-    setFormDescription("");
+    if (editingItinerary) {
+      setEditingItinerary(null);
+      const tripStartIso = String(selectedTrip.start_date).split("T")[0];
+      setFormDate(defaultDate || tripStartIso);
+      setFormTime("");
+      setFormActivity("");
+      setFormLocation("");
+      setFormDescription("");
+    } else if (!formDate) {
+      const tripStartIso = String(selectedTrip.start_date).split("T")[0];
+      setFormDate(defaultDate || tripStartIso);
+    }
     setFormError(null);
     setIsFormOpen(true);
   };
 
   // Handle open edit modal
   const handleOpenEdit = (item: Itinerary) => {
-    setEditingItinerary(item);
-    setFormDate(item.date.split("T")[0]);
-    setFormTime(item.time ? item.time.slice(0, 5) : "");
-    setFormActivity(item.activity);
-    setFormLocation(item.location || "");
-    setFormDescription(item.description || "");
+    if (editingItinerary?.id !== item.id) {
+      setEditingItinerary(item);
+      setFormDate(item.date.split("T")[0]);
+      setFormTime(item.time ? item.time.slice(0, 5) : "");
+      setFormActivity(item.activity);
+      setFormLocation(item.location || "");
+      setFormDescription(item.description || "");
+    }
     setFormError(null);
     setIsFormOpen(true);
   };
@@ -344,6 +351,11 @@ export default function ItineraryPage() {
       }
 
       setIsFormOpen(false);
+      setEditingItinerary(null);
+      setFormActivity("");
+      setFormLocation("");
+      setFormDescription("");
+      setFormTime("");
       await fetchItineraries(selectedTrip.id);
     } catch (err) {
       console.error("[Submit Itinerary Error]", err);
@@ -773,9 +785,12 @@ export default function ItineraryPage() {
 
       {/* ── MODAL: TAMBAH / EDIT AGENDA ─────────────────────────────────── */}
       {isFormOpen && selectedTrip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200 cursor-pointer"
+          onClick={() => !isSubmitting && setIsFormOpen(false)}
+        >
           <div
-            className="bg-white rounded-2xl max-w-lg w-full border border-[#E5E7EB] shadow-xl overflow-hidden flex flex-col max-h-[90vh]"
+            className="bg-white rounded-2xl max-w-lg w-full border border-[#E5E7EB] shadow-xl overflow-hidden flex flex-col max-h-[90vh] cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -920,9 +935,12 @@ export default function ItineraryPage() {
 
       {/* ── MODAL: KONFIRMASI HAPUS ─────────────────────────────────────── */}
       {selectedItineraryForDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200 cursor-pointer"
+          onClick={() => !isDeleting && setSelectedItineraryForDelete(null)}
+        >
           <div
-            className="bg-white rounded-2xl max-w-md w-full border border-[#E5E7EB] shadow-xl p-6 text-center space-y-4"
+            className="bg-white rounded-2xl max-w-md w-full border border-[#E5E7EB] shadow-xl p-6 text-center space-y-4 cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto border border-red-100">

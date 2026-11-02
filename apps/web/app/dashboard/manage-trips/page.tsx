@@ -240,13 +240,17 @@ export default function ManageTripsPage() {
 
   // Open Edit Modal
   const handleOpenEdit = (trip: Trip) => {
-    setSelectedTripForEdit(trip);
-    setEditName(trip.trip_name);
-    setEditDestination(trip.destination);
-    setEditType(trip.trip_type);
-    setEditStartDate(String(trip.start_date).split("T")[0]);
-    setEditEndDate(String(trip.end_date).split("T")[0]);
-    setEditDescription(trip.description || "");
+    // If opening a different trip, load that trip's data.
+    // If opening the same trip previously closed, preserve any edited drafts!
+    if (selectedTripForEdit?.id !== trip.id) {
+      setSelectedTripForEdit(trip);
+      setEditName(trip.trip_name);
+      setEditDestination(trip.destination);
+      setEditType(trip.trip_type);
+      setEditStartDate(String(trip.start_date).split("T")[0]);
+      setEditEndDate(String(trip.end_date).split("T")[0]);
+      setEditDescription(trip.description || "");
+    }
     setEditError(null);
   };
 
@@ -699,8 +703,14 @@ export default function ManageTripsPage() {
 
       {/* ── Detail Modal ──────────────────────────────────────────────────────── */}
       {selectedTripForDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs animate-in fade-in">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs animate-in fade-in cursor-pointer"
+          onClick={() => setSelectedTripForDetail(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
               <div className="flex items-center gap-2">
                 <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
@@ -985,8 +995,14 @@ export default function ManageTripsPage() {
 
       {/* ── Edit Modal ────────────────────────────────────────────────────────── */}
       {selectedTripForEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs animate-in fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs animate-in fade-in cursor-pointer"
+          onClick={() => !isEditing && setSelectedTripForEdit(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
               <div className="flex items-center gap-2">
                 <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
@@ -1143,8 +1159,14 @@ export default function ManageTripsPage() {
 
       {/* ── Explicit Permanent Delete Confirmation Modal ──────────────────────── */}
       {selectedTripForDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs animate-in fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs animate-in fade-in cursor-pointer"
+          onClick={() => !isDeleting && setSelectedTripForDelete(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start gap-3">
               <div className="p-3 rounded-2xl bg-red-100 text-red-600 shrink-0">
                 <AlertTriangle size={24} />

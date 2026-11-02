@@ -205,16 +205,20 @@ export default function ChecklistPage() {
 
   // ── Open Add Modal ──
   const handleOpenAdd = () => {
-    setEditingItem(null);
-    setFormItemName("");
+    if (editingItem) {
+      setEditingItem(null);
+      setFormItemName("");
+    }
     setFormError(null);
     setIsModalOpen(true);
   };
 
   // ── Open Edit Modal ──
   const handleOpenEdit = (item: ChecklistItem) => {
-    setEditingItem(item);
-    setFormItemName(item.item);
+    if (editingItem?.id !== item.id) {
+      setEditingItem(item);
+      setFormItemName(item.item);
+    }
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -257,6 +261,8 @@ export default function ChecklistPage() {
         } else {
           showToast({ message: "Item master checklist berhasil diperbarui.", type: "success" });
           setIsModalOpen(false);
+          setEditingItem(null);
+          setFormItemName("");
           await fetchChecklists(selectedTrip.id);
         }
       } else {
@@ -277,6 +283,8 @@ export default function ChecklistPage() {
         } else {
           showToast({ message: "Item master checklist berhasil ditambahkan.", type: "success" });
           setIsModalOpen(false);
+          setEditingItem(null);
+          setFormItemName("");
           await fetchChecklists(selectedTrip.id);
         }
       }
@@ -690,8 +698,14 @@ export default function ChecklistPage() {
 
       {/* ── MODAL: TAMBAH / EDIT ITEM CHECKLIST ───────────────────────────── */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-md p-6 space-y-5">
+        <div
+          onClick={() => !isSubmitting && setIsModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-md p-6 space-y-5 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
                 <CheckSquare size={18} className="text-[#F97316]" />
@@ -757,8 +771,14 @@ export default function ChecklistPage() {
 
       {/* ── MODAL KONFIRMASI HAPUS ────────────────────────────────────────── */}
       {itemToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-sm p-6 space-y-4">
+        <div
+          onClick={() => !isDeleting && setItemToDelete(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xl w-full max-w-sm p-6 space-y-4 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mx-auto border border-red-100">
               <AlertTriangle size={24} />
             </div>

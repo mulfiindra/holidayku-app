@@ -91,20 +91,29 @@ export default function AdminMasterDataPage() {
 
   // Open Add Budget Modal
   const handleOpenAddBudget = () => {
-    setBudgetName("");
-    setBudgetDesc("");
-    setBudgetSort(budgetCategories.length + 1);
-    setBudgetActive(true);
+    if (editingBudget) {
+      setBudgetName("");
+      setBudgetDesc("");
+      setBudgetSort(budgetCategories.length + 1);
+      setBudgetActive(true);
+      setEditingBudget(null);
+    } else if (!budgetName) {
+      setBudgetSort(budgetCategories.length + 1);
+      setBudgetActive(true);
+    }
     setShowAddBudgetModal(true);
   };
 
   // Open Edit Budget Modal
   const handleOpenEditBudget = (cat: MasterBudgetCategory) => {
-    setEditingBudget(cat);
-    setBudgetName(cat.name);
-    setBudgetDesc(cat.description || "");
-    setBudgetSort(cat.sort_order);
-    setBudgetActive(cat.is_active);
+    if (editingBudget?.id !== cat.id) {
+      setEditingBudget(cat);
+      setBudgetName(cat.name);
+      setBudgetDesc(cat.description || "");
+      setBudgetSort(cat.sort_order);
+      setBudgetActive(cat.is_active);
+    }
+    setShowAddBudgetModal(false);
   };
 
   // Submit Budget (Create or Edit)
@@ -140,6 +149,10 @@ export default function AdminMasterDataPage() {
         });
         setShowAddBudgetModal(false);
         setEditingBudget(null);
+        setBudgetName("");
+        setBudgetDesc("");
+        setBudgetSort(budgetCategories.length + 1);
+        setBudgetActive(true);
         fetchBudgetCategories();
       } else {
         showToast({
@@ -195,20 +208,29 @@ export default function AdminMasterDataPage() {
 
   // Open Add Transport Modal
   const handleOpenAddTransport = () => {
-    setTransportName("");
-    setTransportIcon("Plane");
-    setTransportSort(transportTypes.length + 1);
-    setTransportActive(true);
+    if (editingTransport) {
+      setTransportName("");
+      setTransportIcon("Plane");
+      setTransportSort(transportTypes.length + 1);
+      setTransportActive(true);
+      setEditingTransport(null);
+    } else if (!transportName) {
+      setTransportSort(transportTypes.length + 1);
+      setTransportActive(true);
+    }
     setShowAddTransportModal(true);
   };
 
   // Open Edit Transport Modal
   const handleOpenEditTransport = (t: MasterTransportationType) => {
-    setEditingTransport(t);
-    setTransportName(t.name);
-    setTransportIcon(t.icon || "Plane");
-    setTransportSort(t.sort_order);
-    setTransportActive(t.is_active);
+    if (editingTransport?.id !== t.id) {
+      setEditingTransport(t);
+      setTransportName(t.name);
+      setTransportIcon(t.icon || "Plane");
+      setTransportSort(t.sort_order);
+      setTransportActive(t.is_active);
+    }
+    setShowAddTransportModal(false);
   };
 
   // Submit Transport (Create or Edit)
@@ -244,6 +266,10 @@ export default function AdminMasterDataPage() {
         });
         setShowAddTransportModal(false);
         setEditingTransport(null);
+        setTransportName("");
+        setTransportIcon("Plane");
+        setTransportSort(transportTypes.length + 1);
+        setTransportActive(true);
         fetchTransportTypes();
       } else {
         showToast({
@@ -546,8 +572,17 @@ export default function AdminMasterDataPage() {
 
       {/* Modal: Add/Edit Budget Category */}
       {(showAddBudgetModal || editingBudget) && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl border border-[#EFEAE2] space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer"
+          onClick={() => {
+            setShowAddBudgetModal(false);
+            setEditingBudget(null);
+          }}
+        >
+          <div
+            className="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl border border-[#EFEAE2] space-y-4 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-extrabold text-slate-900 text-base">
                 {editingBudget ? "Edit Kategori Budget Master" : "Tambah Kategori Budget Master"}
@@ -647,8 +682,17 @@ export default function AdminMasterDataPage() {
 
       {/* Modal: Add/Edit Transportation Type */}
       {(showAddTransportModal || editingTransport) && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl border border-[#EFEAE2] space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer"
+          onClick={() => {
+            setShowAddTransportModal(false);
+            setEditingTransport(null);
+          }}
+        >
+          <div
+            className="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl border border-[#EFEAE2] space-y-4 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-extrabold text-slate-900 text-base">
                 {editingTransport ? "Edit Jenis Transportasi Master" : "Tambah Jenis Transportasi Master"}
