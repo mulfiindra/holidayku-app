@@ -35,6 +35,24 @@ interface SessionData {
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const sessions = new Map<string, SessionData>();
 
+// In-Memory cache of blocked user IDs for O(1) synchronous validation on every authenticated request
+const blockedUserIds = new Set<string>();
+
+// Asynchronously load blocked users into memory cache on API startup
+(async () => {
+  try {
+    const blockedRows = await sql`SELECT id FROM users WHERE is_blocked = true`;
+    for (const row of blockedRows) {
+      blockedUserIds.add(row.id);
+    }
+    if (blockedUserIds.size > 0) {
+      console.log(`[Auth] Loaded ${blockedUserIds.size} blocked user(s) into memory cache.`);
+    }
+  } catch (err) {
+    console.error("[Auth] Error loading blocked users cache:", err);
+  }
+})();
+
 function createSession(user: { id: string; name: string; email: string; avatarUrl?: string | null; role?: string }): { token: string; session: SessionData } {
   const token = randomBytes(32).toString("hex");
   const now = Date.now();
@@ -104,12 +122,28 @@ function getSession(token: string | undefined): SessionData | null {
     sessions.delete(token);
     return null;
   }
+
+  // Enforce block status validation on every authenticated request
+  if (blockedUserIds.has(session.userId)) {
+    sessions.delete(token);
+    return null;
+  }
+
   return session;
 }
 
 function destroySession(token: string | undefined): boolean {
   if (!token) return false;
   return sessions.delete(token);
+}
+
+// Invalidate all active sessions for this user (e.g. upon user block)
+function revokeAllSessions(userId: string): void {
+  for (const [token, session] of sessions.entries()) {
+    if (session.userId === userId) {
+      sessions.delete(token);
+    }
+  }
 }
 
 // Invalidate other active sessions for this user (e.g. upon password change)
@@ -470,7 +504,7 @@ const app = new Elysia()
 
       // Query user by email
       const users = await sql`
-        SELECT id, name, email, password, avatar_url, role
+        SELECT id, name, email, password, avatar_url, role, is_blocked
         FROM users
         WHERE LOWER(email) = ${normalizedEmail}
         LIMIT 1
@@ -485,6 +519,16 @@ const app = new Elysia()
       }
 
       const user = users[0];
+
+      // Security validation: Blocked user cannot log in
+      if (user.is_blocked) {
+        set.status = 403;
+        return {
+          status: "error",
+          message: "Akun Anda telah dinonaktifkan atau diblokir oleh Administrator. Silakan hubungi dukungan jika ini adalah kesalahan.",
+        };
+      }
+
       const isPasswordValid = bcrypt.compareSync(password, user.password);
 
       if (!isPasswordValid) {
@@ -6049,21 +6093,29 @@ const app = new Elysia()
       const offset = (page - 1) * limit;
       const search = (query.search || "").trim();
       const roleFilter = (query.role || "").trim();
+      const statusFilter = (query.status || "").trim();
 
       let searchCondition = sql``;
       if (search) {
-        searchCondition = sql`AND (name ILIKE ${'%' + search + '%'} OR email ILIKE ${'%' + search + '%'})`;
+        searchCondition = sql`AND (u.name ILIKE ${'%' + search + '%'} OR u.email ILIKE ${'%' + search + '%'})`;
       }
 
       let roleCondition = sql``;
       if (roleFilter && (roleFilter === "user" || roleFilter === "app_admin")) {
-        roleCondition = sql`AND role = ${roleFilter}`;
+        roleCondition = sql`AND u.role = ${roleFilter}`;
+      }
+
+      let statusCondition = sql``;
+      if (statusFilter === "blocked") {
+        statusCondition = sql`AND u.is_blocked = true`;
+      } else if (statusFilter === "active") {
+        statusCondition = sql`AND u.is_blocked = false`;
       }
 
       const [totalRow] = await sql`
         SELECT COUNT(*)::int AS count
-        FROM users
-        WHERE 1=1 ${searchCondition} ${roleCondition}
+        FROM users u
+        WHERE 1=1 ${searchCondition} ${roleCondition} ${statusCondition}
       `;
       const total = totalRow?.count || 0;
 
@@ -6074,10 +6126,14 @@ const app = new Elysia()
           u.email,
           u.role,
           u.avatar_url,
+          u.is_blocked,
+          u.blocked_at,
+          u.blocked_by,
+          (SELECT name FROM users b WHERE b.id = u.blocked_by) AS blocked_by_name,
           u.created_at,
           (SELECT COUNT(*)::int FROM trips t WHERE t.user_id = u.id) AS trips_count
         FROM users u
-        WHERE 1=1 ${searchCondition} ${roleCondition}
+        WHERE 1=1 ${searchCondition} ${roleCondition} ${statusCondition}
         ORDER BY u.created_at DESC
         LIMIT ${limit} OFFSET ${offset}
       `;
@@ -6096,6 +6152,174 @@ const app = new Elysia()
       console.error("[Admin Users Error]", err);
       set.status = 500;
       return { status: "error", message: "Gagal memuat data pengguna." };
+    }
+  })
+
+  // POST /admin/users/:id/block - Blokir akun pengguna (Super Admin only)
+  .post("/admin/users/:id/block", async ({ headers, params, body, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const targetId = params.id;
+      if (!targetId) {
+        set.status = 400;
+        return { status: "error", message: "ID pengguna target wajib disertakan." };
+      }
+
+      // Security rule: Super Admin tidak dapat memblokir dirinya sendiri
+      if (targetId === adminSession.userId) {
+        set.status = 400;
+        return { status: "error", message: "Super Admin tidak dapat memblokir akun miliknya sendiri." };
+      }
+
+      // Query target user
+      const [targetUser] = await sql`
+        SELECT id, name, email, role, is_blocked
+        FROM users
+        WHERE id = ${targetId}
+        LIMIT 1
+      `;
+
+      if (!targetUser) {
+        set.status = 404;
+        return { status: "error", message: "Pengguna tidak ditemukan." };
+      }
+
+      // Security rule: Super Admin tidak dapat memblokir Super Admin lainnya
+      if (targetUser.role === "app_admin") {
+        set.status = 403;
+        return { status: "error", message: "Super Admin tidak dapat memblokir akun Super Admin lainnya." };
+      }
+
+      // Check if already blocked
+      if (targetUser.is_blocked) {
+        set.status = 400;
+        return { status: "error", message: "Akun pengguna ini sudah dalam status diblokir." };
+      }
+
+      // Update database: set is_blocked = true, record timestamp and actor
+      await sql`
+        UPDATE users
+        SET is_blocked = true,
+            blocked_at = NOW(),
+            blocked_by = ${adminSession.userId},
+            updated_at = NOW()
+        WHERE id = ${targetId}
+      `;
+
+      // Invalidate all active sessions for this user & update in-memory cache
+      blockedUserIds.add(targetId);
+      revokeAllSessions(targetId);
+
+      // Log activity
+      const reason = (body as any)?.reason || "Diblokir oleh Administrator";
+      await logActivity({
+        actorId: adminSession.userId,
+        actorEmail: adminSession.email,
+        action: "USER_BLOCKED",
+        entityType: "user",
+        entityId: targetId,
+        details: {
+          target_name: targetUser.name,
+          target_email: targetUser.email,
+          reason,
+        },
+        outcome: "success",
+      });
+
+      return {
+        status: "success",
+        message: `Pengguna "${targetUser.name}" (${targetUser.email}) berhasil diblokir.`,
+        data: {
+          id: targetId,
+          is_blocked: true,
+          blocked_at: new Date().toISOString(),
+          blocked_by: adminSession.userId,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Admin Block User Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Terjadi kesalahan pada server saat memblokir pengguna." };
+    }
+  })
+
+  // POST /admin/users/:id/unblock - Buka blokir akun pengguna (Super Admin only)
+  .post("/admin/users/:id/unblock", async ({ headers, params, set }) => {
+    const adminSession = requireAppAdmin(headers as Record<string, string | undefined>, set);
+    if (!adminSession) {
+      return { status: "error", message: "Akses ditolak. Endpoint ini khusus Administrator Aplikasi." };
+    }
+
+    try {
+      const targetId = params.id;
+      if (!targetId) {
+        set.status = 400;
+        return { status: "error", message: "ID pengguna target wajib disertakan." };
+      }
+
+      // Query target user
+      const [targetUser] = await sql`
+        SELECT id, name, email, role, is_blocked
+        FROM users
+        WHERE id = ${targetId}
+        LIMIT 1
+      `;
+
+      if (!targetUser) {
+        set.status = 404;
+        return { status: "error", message: "Pengguna tidak ditemukan." };
+      }
+
+      // Check if not blocked
+      if (!targetUser.is_blocked) {
+        set.status = 400;
+        return { status: "error", message: "Akun pengguna ini tidak dalam status diblokir." };
+      }
+
+      // Update database: remove block status
+      await sql`
+        UPDATE users
+        SET is_blocked = false,
+            blocked_at = NULL,
+            blocked_by = NULL,
+            updated_at = NOW()
+        WHERE id = ${targetId}
+      `;
+
+      // Remove from in-memory cache
+      blockedUserIds.delete(targetId);
+
+      // Log activity
+      await logActivity({
+        actorId: adminSession.userId,
+        actorEmail: adminSession.email,
+        action: "USER_UNBLOCKED",
+        entityType: "user",
+        entityId: targetId,
+        details: {
+          target_name: targetUser.name,
+          target_email: targetUser.email,
+          unblocked_at: new Date().toISOString(),
+        },
+        outcome: "success",
+      });
+
+      return {
+        status: "success",
+        message: `Blokir pengguna "${targetUser.name}" (${targetUser.email}) berhasil dibuka.`,
+        data: {
+          id: targetId,
+          is_blocked: false,
+        },
+      };
+    } catch (err: any) {
+      console.error("[Admin Unblock User Error]", err);
+      set.status = 500;
+      return { status: "error", message: "Terjadi kesalahan pada server saat membuka blokir pengguna." };
     }
   })
 

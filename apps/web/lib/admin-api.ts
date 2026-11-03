@@ -54,6 +54,10 @@ export interface AdminUser {
   email: string;
   role: "user" | "app_admin";
   avatar_url?: string | null;
+  is_blocked?: boolean;
+  blocked_at?: string | null;
+  blocked_by?: string | null;
+  blocked_by_name?: string | null;
   created_at: string;
   trips_count: number;
 }
