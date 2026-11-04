@@ -2,7 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import postgres from "postgres";
 
 const API_BASE = "http://localhost:3001";
-const DB_URL = process.env.DATABASE_URL || "postgres://postgres:pgsqlmulfi@localhost:5432/db_holidayku";
+const DB_URL = process.env.DATABASE_URL;
+if (!DB_URL) {
+  throw new Error("DATABASE_URL environment variable is required to run tests.");
+}
 const sql = postgres(DB_URL);
 
 let apiServerProcess: any = null;

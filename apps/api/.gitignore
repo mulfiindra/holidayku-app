@@ -43,3 +43,16 @@ package-lock.json
 .env
 .env.*
 !.env.example
+
+# Local database backups & archives
+/database-backup/
+/database-scripts-backup/
+
+# Local database dumps
+*.dump
+*.bak
+*.sql.gz
+
+# Local maintenance artifacts
+/database-local/
+

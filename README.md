@@ -93,11 +93,10 @@ Mulai dari pembuatan trip (*Solo* maupun *Group*), penyusunan jadwal aktivitas (
 holidayku-app/
 ├── apps/
 │   ├── api/                     # Backend Elysia.js
-│   │   ├── scripts/             # Skrip migrasi DB & seeding data admin/demo
-│   │   │   ├── add-admin-tables.ts
-│   │   │   ├── add-user-role.ts
-│   │   │   ├── seed-app-admin.ts
-│   │   │   └── ...
+│   │   ├── scripts/             # Skrip baseline DB & seeding data admin
+│   │   │   ├── baseline-schema.sql # Skema DDL lengkap, bersih & idempotent
+│   │   │   ├── init-db.ts          # Safe database schema initialization runner
+│   │   │   └── seed-app-admin.ts   # Provisioning akun admin aplikasi
 │   │   ├── src/
 │   │   │   ├── index.ts         # Endpoint REST API (Auth, Trips, Admin, Master Data)
 │   │   │   ├── db.ts            # Koneksi PostgreSQL
@@ -189,16 +188,15 @@ NEXT_PUBLIC_API_URL=http://localhost:3001
 ```
 
 ### 5. Migrasi & Seeding Database
-Jalankan skrip inisialisasi tabel, penambahan role, dan akun admin aplikasi:
+Jalankan skrip inisialisasi tabel, skema, dan akun admin aplikasi:
 ```bash
 cd apps/api
 
-# Migrasi tabel dan relasi role
-bun run scripts/add-user-role.ts
-bun run scripts/add-admin-tables.ts
+# Inisialisasi skema basis data lengkap (idempotent baseline schema)
+bun run db:init
 
 # Inisialisasi Akun Admin Aplikasi
-bun run scripts/seed-app-admin.ts
+APP_ADMIN_NAME="Super Admin" APP_ADMIN_EMAIL="admin@holidayku.dev" APP_ADMIN_PASSWORD="admin_secure_password" bun run db:seed
 
 cd ../..
 ```

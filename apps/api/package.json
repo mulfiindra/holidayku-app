@@ -3,7 +3,9 @@
   "version": "1.0.50",
   "scripts": {
     "test": "bun test",
-    "seed": "bun run src/seed.ts",
+    "seed": "bun run scripts/seed-app-admin.ts",
+    "db:init": "bun run scripts/init-db.ts",
+    "db:seed": "bun run scripts/seed-app-admin.ts",
     "dev": "bun run --watch src/index.ts"
   },
   "dependencies": {
