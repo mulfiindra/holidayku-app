@@ -18,14 +18,14 @@ export default function Footer({ locale }: FooterProps) {
   ];
 
   return (
-    <footer className="bg-white border-t border-[#E5E7EB] py-12">
+    <footer className="bg-white dark:bg-gray-950 border-t border-[#E5E7EB] dark:border-gray-800 py-12 transition-colors duration-200">
       <div className="mx-auto max-w-6xl px-6">
         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-8">
           {/* Brand */}
           <div className="max-w-xs">
             <a
               href="#home"
-              className="inline-flex items-center gap-2 font-bold text-xl text-[#1F2937] mb-4"
+              className="inline-flex items-center gap-2 font-bold text-xl text-[#1F2937] dark:text-white mb-4"
               aria-label="Holidayku"
             >
               <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#F97316] text-white">
@@ -35,14 +35,14 @@ export default function Footer({ locale }: FooterProps) {
                 Holiday<span className="text-[#F97316]">ku</span>
               </span>
             </a>
-            <p className="text-sm text-[#6B7280] leading-relaxed">
+            <p className="text-sm text-[#6B7280] dark:text-gray-400 leading-relaxed">
               {t.description}
             </p>
           </div>
 
           {/* Links */}
           <div>
-            <h3 className="text-sm font-semibold text-[#1F2937] mb-4">
+            <h3 className="text-sm font-semibold text-[#1F2937] dark:text-white mb-4">
               {t.links}
             </h3>
             <nav aria-label="Footer navigation">
@@ -51,7 +51,7 @@ export default function Footer({ locale }: FooterProps) {
                   <li key={link.href}>
                     <a
                       href={link.href}
-                      className="text-sm text-[#6B7280] hover:text-[#F97316] transition-colors"
+                      className="text-sm text-[#6B7280] dark:text-gray-400 hover:text-[#F97316] dark:hover:text-[#F97316] transition-colors"
                     >
                       {link.label}
                     </a>
@@ -63,8 +63,9 @@ export default function Footer({ locale }: FooterProps) {
         </div>
 
         {/* Bottom bar */}
-        <div className="mt-10 pt-6 border-t border-[#E5E7EB] flex items-center justify-center">
-          <p className="text-xs text-[#6B7280]">{t.copyright}</p>
+        <div className="mt-12 pt-6 border-t border-[#E5E7EB] dark:border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6B7280] dark:text-gray-400">
+          <p>© {new Date().getFullYear()} Holidayku. {t.rights}</p>
+          <p className="text-[#6B7280] dark:text-gray-400">{t.tagline}</p>
         </div>
       </div>
     </footer>

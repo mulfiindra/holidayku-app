@@ -20,9 +20,11 @@ import {
 } from "lucide-react";
 import type { AdminUser, Pagination } from "@/lib/admin-api";
 import { useToast } from "@/context/ToastContext";
+import { useLocale } from "@/context/LocaleContext";
 
 export default function AdminUsersPage() {
   const { showToast } = useToast();
+  const { locale, dict, formatDate } = useLocale();
 
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [pagination, setPagination] = useState<Pagination>({
@@ -145,30 +147,30 @@ export default function AdminUsersPage() {
       if (res.ok && json.status === "success") {
         showToast({
           type: "success",
-          title: "Pengguna Berhasil Diblokir",
-          message: json.message || `Akses akun "${userToBlock.name}" telah dinonaktifkan.`,
+          title: locale === "id" ? "Pengguna Berhasil Diblokir" : "User Blocked Successfully",
+          message: json.message || (locale === "id" ? `Akses akun "${userToBlock.name}" telah dinonaktifkan.` : `Access for account "${userToBlock.name}" has been disabled.`),
           duration: 4000,
         });
         setUserToBlock(null);
         setBlockReason("");
         await fetchUsers();
       } else {
-        const errorMsg = json.message || "Gagal memblokir pengguna.";
+        const errorMsg = json.message || (locale === "id" ? "Gagal memblokir pengguna." : "Failed to block user.");
         setActionModalError(errorMsg);
         showToast({
           type: "error",
-          title: "Gagal Memblokir",
+          title: locale === "id" ? "Gagal Memblokir" : "Failed to Block",
           message: errorMsg,
           duration: 4000,
         });
       }
     } catch (err) {
       console.error("[Block User Error]", err);
-      setActionModalError("Terjadi kesalahan jaringan saat memblokir pengguna.");
+      setActionModalError(locale === "id" ? "Terjadi kesalahan jaringan saat memblokir pengguna." : "Network error while blocking user.");
       showToast({
         type: "error",
-        title: "Kesalahan Jaringan",
-        message: "Tidak dapat terhubung ke server untuk memblokir pengguna.",
+        title: locale === "id" ? "Kesalahan Jaringan" : "Network Error",
+        message: locale === "id" ? "Tidak dapat terhubung ke server untuk memblokir pengguna." : "Cannot connect to server to block user.",
         duration: 4000,
       });
     } finally {
@@ -191,29 +193,29 @@ export default function AdminUsersPage() {
       if (res.ok && json.status === "success") {
         showToast({
           type: "success",
-          title: "Blokir Berhasil Dibuka",
-          message: json.message || `Akses akun "${userToUnblock.name}" telah dipulihkan.`,
+          title: locale === "id" ? "Blokir Berhasil Dibuka" : "User Unblocked Successfully",
+          message: json.message || (locale === "id" ? `Akses akun "${userToUnblock.name}" telah dipulihkan.` : `Access for account "${userToUnblock.name}" has been restored.`),
           duration: 4000,
         });
         setUserToUnblock(null);
         await fetchUsers();
       } else {
-        const errorMsg = json.message || "Gagal membuka blokir pengguna.";
+        const errorMsg = json.message || (locale === "id" ? "Gagal membuka blokir pengguna." : "Failed to unblock user.");
         setActionModalError(errorMsg);
         showToast({
           type: "error",
-          title: "Gagal Membuka Blokir",
+          title: locale === "id" ? "Gagal Membuka Blokir" : "Failed to Unblock",
           message: errorMsg,
           duration: 4000,
         });
       }
     } catch (err) {
       console.error("[Unblock User Error]", err);
-      setActionModalError("Terjadi kesalahan jaringan saat membuka blokir pengguna.");
+      setActionModalError(locale === "id" ? "Terjadi kesalahan jaringan saat membuka blokir pengguna." : "Network error while unblocking user.");
       showToast({
         type: "error",
-        title: "Kesalahan Jaringan",
-        message: "Tidak dapat terhubung ke server untuk membuka blokir pengguna.",
+        title: locale === "id" ? "Kesalahan Jaringan" : "Network Error",
+        message: locale === "id" ? "Tidak dapat terhubung ke server untuk membuka blokir pengguna." : "Cannot connect to server to unblock user.",
         duration: 4000,
       });
     } finally {
@@ -228,21 +230,21 @@ export default function AdminUsersPage() {
         <div>
           <h1 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
             <Users className="w-6 h-6 text-[#0D7A5F]" />
-            Manajemen Pengguna
+            {dict.admin.usersManagementTitle}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Daftar seluruh akun terdaftar pada aplikasi Holidayku. Kelola izin dan status akses pengguna secara aman.
+            {dict.admin.usersManagementSubtitle}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-white border border-[#EFEAE2] text-slate-600 shadow-sm">
-            Total Pengguna: <strong className="text-slate-900">{pagination.total}</strong>
+            {dict.admin.totalRegisteredUsers}: <strong className="text-slate-900">{pagination.total}</strong>
           </span>
           <button
             onClick={fetchUsers}
             disabled={loading}
             className="p-2 rounded-xl bg-white border border-[#EFEAE2] text-slate-600 hover:text-slate-900 hover:bg-slate-50 shadow-sm transition cursor-pointer"
-            title="Refresh Data"
+            title={dict.admin.refresh}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -258,7 +260,7 @@ export default function AdminUsersPage() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Cari nama atau email..."
+            placeholder={dict.admin.searchUsersPlaceholder}
             className="w-full pl-9 pr-4 py-2 text-xs md:text-sm rounded-xl border border-[#EFEAE2] bg-[#FAF8F5] focus:outline-none focus:border-[#0D7A5F] focus:bg-white transition"
           />
         </form>
@@ -276,9 +278,9 @@ export default function AdminUsersPage() {
               }}
               className="text-xs md:text-sm py-2 px-3 rounded-xl border border-[#EFEAE2] bg-[#FAF8F5] focus:outline-none focus:border-[#0D7A5F] transition"
             >
-              <option value="">Semua Peran</option>
-              <option value="user">User Normal</option>
-              <option value="app_admin">Admin Aplikasi</option>
+              <option value="">{dict.admin.filterRoleAll}</option>
+              <option value="user">{dict.admin.filterRoleUser}</option>
+              <option value="app_admin">{dict.admin.filterRoleAdmin}</option>
             </select>
           </div>
 
@@ -291,9 +293,9 @@ export default function AdminUsersPage() {
             }}
             className="text-xs md:text-sm py-2 px-3 rounded-xl border border-[#EFEAE2] bg-[#FAF8F5] focus:outline-none focus:border-[#0D7A5F] transition"
           >
-            <option value="">Semua Status</option>
-            <option value="active">Status: Aktif</option>
-            <option value="blocked">Status: Diblokir</option>
+            <option value="">{dict.admin.filterStatusAll}</option>
+            <option value="active">{dict.admin.filterStatusActive}</option>
+            <option value="blocked">{dict.admin.filterStatusBlocked}</option>
           </select>
 
           {(search || roleFilter || statusFilter) && (
@@ -301,7 +303,7 @@ export default function AdminUsersPage() {
               onClick={handleResetFilters}
               className="text-xs font-semibold text-rose-600 hover:text-rose-700 px-3 py-2 rounded-xl hover:bg-rose-50 transition cursor-pointer"
             >
-              Reset Filter
+              {dict.admin.resetFilters}
             </button>
           )}
         </div>
@@ -315,7 +317,7 @@ export default function AdminUsersPage() {
             <span>{error}</span>
           </div>
           <button onClick={fetchUsers} className="text-xs font-bold underline cursor-pointer">
-            Coba lagi
+            {dict.admin.tryAgain}
           </button>
         </div>
       )}
@@ -326,13 +328,13 @@ export default function AdminUsersPage() {
           <table className="w-full text-left text-xs md:text-sm">
             <thead className="bg-[#FAF8F5] border-b border-[#EFEAE2] text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               <tr>
-                <th className="py-3.5 px-4">Pengguna</th>
+                <th className="py-3.5 px-4">{dict.admin.colUser}</th>
                 <th className="py-3.5 px-4">Email</th>
-                <th className="py-3.5 px-4">Peran (Role)</th>
-                <th className="py-3.5 px-4">Status Akun</th>
-                <th className="py-3.5 px-4">Tanggal Daftar</th>
-                <th className="py-3.5 px-4 text-center">Jumlah Perjalanan</th>
-                <th className="py-3.5 px-4 text-center">Aksi</th>
+                <th className="py-3.5 px-4">{dict.admin.colRole}</th>
+                <th className="py-3.5 px-4">{dict.admin.colStatus}</th>
+                <th className="py-3.5 px-4">{dict.admin.colRegistered}</th>
+                <th className="py-3.5 px-4 text-center">{dict.admin.colTripsMembers}</th>
+                <th className="py-3.5 px-4 text-center">{dict.admin.colAction}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFEAE2]">
@@ -340,14 +342,14 @@ export default function AdminUsersPage() {
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-400">
                     <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#0D7A5F] mb-2" />
-                    Memuat data pengguna...
+                    {dict.admin.loadingUsers}
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-400">
                     <Users className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-                    Tidak ada akun yang sesuai dengan kriteria pencarian.
+                    {dict.admin.noUsersFound}
                   </td>
                 </tr>
               ) : (
@@ -376,7 +378,7 @@ export default function AdminUsersPage() {
                             </span>
                             {isBlocked && (
                               <span className="block text-[10px] text-rose-600 font-medium">
-                                Akses Ditutup
+                                {locale === "id" ? "Akses Ditutup" : "Access Blocked"}
                               </span>
                             )}
                           </div>
@@ -396,11 +398,11 @@ export default function AdminUsersPage() {
                         {isAppAdmin ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
                             <ShieldCheck className="w-3 h-3" />
-                            Admin Aplikasi
+                            {dict.admin.roleAdmin}
                           </span>
                         ) : (
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700">
-                            User Normal
+                            {dict.admin.roleUser}
                           </span>
                         )}
                       </td>
@@ -410,22 +412,22 @@ export default function AdminUsersPage() {
                         {isBlocked ? (
                           <span
                             className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200"
-                            title={u.blocked_at ? `Diblokir pada: ${new Date(u.blocked_at).toLocaleString("id-ID")}` : "Diblokir"}
+                            title={u.blocked_at ? `${dict.admin.statusBlocked}: ${formatDate(u.blocked_at)}` : dict.admin.statusBlocked}
                           >
                             <Ban className="w-3 h-3 text-rose-600" />
-                            Diblokir
+                            {dict.admin.statusBlocked}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                            Aktif
+                            {dict.admin.statusActive}
                           </span>
                         )}
                       </td>
 
                       {/* Tanggal Daftar */}
                       <td className="py-3 px-4 text-slate-500 text-xs">
-                        {new Date(u.created_at).toLocaleDateString("id-ID", {
+                        {formatDate(u.created_at, {
                           day: "numeric",
                           month: "short",
                           year: "numeric",
@@ -438,7 +440,7 @@ export default function AdminUsersPage() {
                       <td className="py-3 px-4 text-center">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-[#0D7A5F] font-bold text-xs">
                           <Compass className="w-3 h-3" />
-                          {u.trips_count} trip
+                          {u.trips_count} {locale === "id" ? "trip" : "trips"}
                         </span>
                       </td>
 
@@ -446,7 +448,7 @@ export default function AdminUsersPage() {
                       <td className="py-3 px-4 text-center">
                         {isCurrentAdmin ? (
                           <span className="text-[11px] font-medium text-slate-400 bg-slate-100 px-2.5 py-1 rounded-lg">
-                            Akun Anda
+                            {dict.admin.yourAccount}
                           </span>
                         ) : isAppAdmin ? (
                           <span className="text-[11px] font-medium text-purple-600 bg-purple-50 border border-purple-100 px-2.5 py-1 rounded-lg">
@@ -457,20 +459,20 @@ export default function AdminUsersPage() {
                             type="button"
                             onClick={() => handleOpenUnblockModal(u)}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 shadow-2xs transition cursor-pointer"
-                            title="Buka status blokir akun"
+                            title={dict.admin.actionUnblock}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            Buka Blokir
+                            {dict.admin.actionUnblock}
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={() => handleOpenBlockModal(u)}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 shadow-2xs transition cursor-pointer"
-                            title="Blokir akses akun pengguna ini"
+                            title={dict.admin.actionBlock}
                           >
                             <Ban className="w-3.5 h-3.5" />
-                            Blokir User
+                            {dict.admin.actionBlock}
                           </button>
                         )}
                       </td>
@@ -486,8 +488,8 @@ export default function AdminUsersPage() {
         {pagination.totalPages > 1 && (
           <div className="p-4 border-t border-[#EFEAE2] flex items-center justify-between text-xs text-slate-500">
             <span>
-              Halaman <strong>{pagination.page}</strong> dari{" "}
-              <strong>{pagination.totalPages}</strong> (Total {pagination.total} akun)
+              {dict.admin.pagePagination} <strong>{pagination.page}</strong> {dict.admin.ofPagination}{" "}
+              <strong>{pagination.totalPages}</strong> (Total {pagination.total} {dict.admin.usersPagination})
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -527,10 +529,10 @@ export default function AdminUsersPage() {
                 </div>
                 <div>
                   <h3 className="font-extrabold text-slate-900 text-base">
-                    Blokir Pengguna?
+                    {dict.admin.blockUserTitle}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Nonaktifkan hak akses masuk akun ini
+                    {dict.admin.blockUserDesc}
                   </p>
                 </div>
               </div>
@@ -547,7 +549,7 @@ export default function AdminUsersPage() {
             {/* User Target Card */}
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/60 space-y-1.5 text-xs">
               <div className="flex justify-between items-center">
-                <span className="text-slate-500">Nama Pengguna:</span>
+                <span className="text-slate-500">{locale === "id" ? "Nama Pengguna:" : "User Name:"}</span>
                 <span className="font-bold text-slate-900">{userToBlock.name}</span>
               </div>
               <div className="flex justify-between items-center">
@@ -555,8 +557,8 @@ export default function AdminUsersPage() {
                 <span className="font-mono text-slate-800">{userToBlock.email}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-500">Total Perjalanan Dimiliki:</span>
-                <span className="font-semibold text-slate-800">{userToBlock.trips_count} trip</span>
+                <span className="text-slate-500">{locale === "id" ? "Total Perjalanan Dimiliki:" : "Total Trips Owned:"}</span>
+                <span className="font-semibold text-slate-800">{userToBlock.trips_count} {locale === "id" ? "trip" : "trips"}</span>
               </div>
             </div>
 
@@ -564,25 +566,25 @@ export default function AdminUsersPage() {
             <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200/70 text-amber-900 text-xs space-y-1">
               <div className="font-bold flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Konsekuensi Pemblokiran:</span>
+                <span>{locale === "id" ? "Konsekuensi Pemblokiran:" : "Consequences of Blocking:"}</span>
               </div>
               <ul className="list-disc pl-5 text-[11px] text-amber-800 space-y-0.5 leading-relaxed">
-                <li>Pengguna tidak akan dapat login atau memperpanjang sesi aktif.</li>
-                <li>Seluruh token & sesi aktif yang sedang berjalan akan langsung dibatalkan.</li>
-                <li>Data perjalanan, itinerary, dan anggaran milik pengguna <strong>tetap utuh tersimpan aman</strong> di database.</li>
+                <li>{locale === "id" ? "Pengguna tidak akan dapat login atau memperpanjang sesi aktif." : "The user will not be able to log in or renew active sessions."}</li>
+                <li>{locale === "id" ? "Seluruh token & sesi aktif yang sedang berjalan akan langsung dibatalkan." : "All current active sessions and tokens will be revoked immediately."}</li>
+                <li>{locale === "id" ? "Data perjalanan, itinerary, dan anggaran milik pengguna tetap utuh tersimpan aman di database." : "User trip data, itineraries, and budgets remain safely preserved in the database."}</li>
               </ul>
             </div>
 
             {/* Optional Reason Input */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Alasan Pemblokiran <span className="text-slate-400 font-normal">(opsional)</span>
+                {dict.admin.blockReasonLabel}
               </label>
               <input
                 type="text"
                 value={blockReason}
                 onChange={(e) => setBlockReason(e.target.value)}
-                placeholder="Contoh: Aktivitas mencurigakan, permintaan pemilik akun"
+                placeholder={dict.admin.blockReasonPlaceholder}
                 maxLength={200}
                 className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-[#FAF8F5] focus:outline-none focus:border-rose-500 focus:bg-white transition"
               />
@@ -603,7 +605,7 @@ export default function AdminUsersPage() {
                 disabled={isSubmittingAction}
                 className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
               >
-                Batal
+                {dict.common.cancel}
               </button>
               <button
                 type="button"
@@ -614,12 +616,12 @@ export default function AdminUsersPage() {
                 {isSubmittingAction ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Memproses...</span>
+                    <span>{dict.admin.processing}</span>
                   </>
                 ) : (
                   <>
                     <Ban className="w-4 h-4" />
-                    <span>Ya, Blokir Pengguna</span>
+                    <span>{dict.admin.confirmBlock}</span>
                   </>
                 )}
               </button>
@@ -646,10 +648,10 @@ export default function AdminUsersPage() {
                 </div>
                 <div>
                   <h3 className="font-extrabold text-slate-900 text-base">
-                    Buka Blokir Pengguna?
+                    {dict.admin.unblockUserTitle}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Pulihkan kembali hak akses akun ini
+                    {dict.admin.unblockUserDesc}
                   </p>
                 </div>
               </div>
@@ -666,7 +668,7 @@ export default function AdminUsersPage() {
             {/* User Target Card */}
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/60 space-y-1.5 text-xs">
               <div className="flex justify-between items-center">
-                <span className="text-slate-500">Nama Pengguna:</span>
+                <span className="text-slate-500">{locale === "id" ? "Nama Pengguna:" : "User Name:"}</span>
                 <span className="font-bold text-slate-900">{userToUnblock.name}</span>
               </div>
               <div className="flex justify-between items-center">
@@ -676,7 +678,9 @@ export default function AdminUsersPage() {
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Setelah blokir dibuka, pengguna ini dapat kembali login menggunakan kredensial (email & password) yang dimilikinya dan melanjutkan pengelolaan seluruh data perjalanannya.
+              {locale === "id"
+                ? "Setelah blokir dibuka, pengguna ini dapat kembali login menggunakan kredensial (email & password) yang dimilikinya dan melanjutkan pengelolaan seluruh data perjalanannya."
+                : "Once unblocked, this user will be able to log in again using their credentials and continue managing their trips."}
             </p>
 
             {actionModalError && (
@@ -694,7 +698,7 @@ export default function AdminUsersPage() {
                 disabled={isSubmittingAction}
                 className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
               >
-                Batal
+                {dict.common.cancel}
               </button>
               <button
                 type="button"
@@ -705,12 +709,12 @@ export default function AdminUsersPage() {
                 {isSubmittingAction ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Memproses...</span>
+                    <span>{dict.admin.processing}</span>
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Ya, Buka Blokir</span>
+                    <span>{dict.admin.confirmUnblock}</span>
                   </>
                 )}
               </button>

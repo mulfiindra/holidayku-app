@@ -649,7 +649,7 @@ export default function ManageTripsPage() {
                 {/* Footer section: Trip Code & Action Buttons */}
                 <div className="pt-3 border-t border-[#F3F4F6] mt-2 space-y-3">
                   {/* Trip Code Display */}
-                  <div className="flex items-center justify-between bg-orange-50/60 border border-orange-100 px-2.5 py-1.5 rounded-lg">
+                  <div className="flex items-center justify-between bg-white border border-[#E5E7EB] px-2.5 py-1.5 rounded-lg">
                     <div className="flex items-center gap-1.5">
                       <Tag size={12} className="text-[#EA580C]" />
                       <span className="text-[11px] text-[#9A3412] font-medium">Trip Code:</span>
@@ -824,7 +824,7 @@ export default function ManageTripsPage() {
                         className="p-2.5 rounded-xl border border-gray-100 bg-gray-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-7 h-7 rounded-full bg-orange-100 text-[#EA580C] font-bold text-xs flex items-center justify-center shrink-0">
+                          <div className="w-7 h-7 rounded-full bg-white text-[#E5E7EB] font-bold text-xs flex items-center justify-center shrink-0">
                             {member.name.charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">

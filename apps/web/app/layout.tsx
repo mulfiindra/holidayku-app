@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
 import "./globals.css";
+import { Providers } from "@/components/providers";
 
 const manrope = Manrope({
   subsets: ["latin"],
@@ -30,9 +31,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="id" className={`${manrope.variable} scroll-smooth`}>
-      <body className="min-h-screen antialiased font-sans bg-white text-[#1F2937]">
-        {children}
+    <html lang="id" suppressHydrationWarning className={`${manrope.variable} scroll-smooth`}>
+      <body className="min-h-screen antialiased font-sans bg-white dark:bg-gray-950 text-[#1F2937] dark:text-gray-100 transition-colors duration-150">
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

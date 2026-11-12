@@ -43,7 +43,12 @@ export default function ExploreTripSection({ locale }: ExploreTripSectionProps) 
 
       if (!res.ok || data.status !== "success") {
         setState("error-invalid");
-        setCustomError(data.message || "Kode akses tidak valid atau tidak aktif. Periksa kembali kode dari pengelola trip Anda.");
+        setCustomError(
+          data.message ||
+            (locale === "id"
+              ? "Kode akses tidak valid atau tidak aktif. Periksa kembali kode dari pengelola trip Anda."
+              : "Invalid or inactive access code. Please check the code provided by your trip manager.")
+        );
         return;
       }
 
@@ -58,7 +63,11 @@ export default function ExploreTripSection({ locale }: ExploreTripSectionProps) 
     } catch (err) {
       console.error("[ExploreTripSection Error]", err);
       setState("error-invalid");
-      setCustomError("Terjadi gangguan koneksi. Silakan periksa jaringan dan coba lagi.");
+      setCustomError(
+        locale === "id"
+          ? "Terjadi gangguan koneksi. Silakan periksa jaringan dan coba lagi."
+          : "Network connection error. Please check your connection and try again."
+      );
     }
   };
 
@@ -81,22 +90,22 @@ export default function ExploreTripSection({ locale }: ExploreTripSectionProps) 
   return (
     <section
       id="explore"
-      className="py-24 bg-white"
+      className="py-24 bg-white dark:bg-gray-900 transition-colors duration-200"
       aria-labelledby="explore-heading"
     >
       <div className="mx-auto max-w-2xl px-6 text-center">
         {/* Icon */}
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[#FFF7ED] mb-8 mx-auto">
-          <Ticket size={30} className="text-[#F97316]" aria-hidden="true" />
+        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[#FFF7ED] dark:bg-orange-950/40 mb-8 mx-auto border border-transparent dark:border-orange-900/30">
+          <Ticket size={30} className="text-[#F97316] dark:text-orange-400" aria-hidden="true" />
         </div>
 
         <h2
           id="explore-heading"
-          className="text-3xl sm:text-4xl font-bold text-[#1F2937] mb-4"
+          className="text-3xl sm:text-4xl font-bold text-[#1F2937] dark:text-white mb-4"
         >
           {t.title}
         </h2>
-        <p className="text-lg text-[#6B7280] mb-10">{t.description}</p>
+        <p className="text-lg text-[#6B7280] dark:text-gray-300 mb-10">{t.description}</p>
 
         {/* Form */}
         <form onSubmit={handleSubmit} aria-label="Explore Trip by code" noValidate>
@@ -117,10 +126,10 @@ export default function ExploreTripSection({ locale }: ExploreTripSectionProps) 
                 aria-required="true"
                 aria-describedby={errorMessage ? "trip-code-error" : "trip-code-hint"}
                 aria-invalid={!!errorMessage}
-                className={`w-full rounded-xl border px-4 py-3.5 text-base font-mono tracking-widest text-[#1F2937] placeholder:font-sans placeholder:tracking-normal placeholder:text-[#6B7280] outline-none transition-all focus:ring-2 focus:ring-[#F97316]/25 ${
+                className={`w-full rounded-xl border px-4 py-3.5 text-base font-mono tracking-widest text-[#1F2937] dark:text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-[#6B7280] dark:placeholder:text-gray-500 outline-none transition-all focus:ring-2 focus:ring-[#F97316]/25 ${
                   errorMessage
-                    ? "border-red-300 bg-red-50 focus:border-red-400"
-                    : "border-[#E5E7EB] bg-white focus:border-[#F97316]/50"
+                    ? "border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 focus:border-red-400"
+                    : "border-[#E5E7EB] dark:border-gray-700 bg-white dark:bg-gray-800 focus:border-[#F97316]/50"
                 }`}
               />
             </div>
@@ -128,7 +137,7 @@ export default function ExploreTripSection({ locale }: ExploreTripSectionProps) 
               type="submit"
               disabled={state === "loading"}
               id="explore-trip-button"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F97316] px-6 py-3.5 text-base font-semibold text-white transition-all hover:bg-[#EA580C] disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316]"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F97316] px-6 py-3.5 text-base font-semibold text-white transition-all hover:bg-[#EA580C] disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] shadow-md shadow-orange-500/20 cursor-pointer"
             >
               {state === "loading" ? (
                 <>
@@ -149,7 +158,7 @@ export default function ExploreTripSection({ locale }: ExploreTripSectionProps) 
             <div
               id="trip-code-error"
               role="alert"
-              className="mt-3 flex items-center justify-center gap-2 text-sm text-red-600"
+              className="mt-3 flex items-center justify-center gap-2 text-sm text-red-600 dark:text-red-400"
             >
               <AlertCircle size={15} aria-hidden="true" />
               <span>{errorMessage}</span>
@@ -158,7 +167,7 @@ export default function ExploreTripSection({ locale }: ExploreTripSectionProps) 
 
           {/* Hint */}
           {!errorMessage && (
-            <p id="trip-code-hint" className="mt-4 text-sm text-[#6B7280]">
+            <p id="trip-code-hint" className="mt-4 text-sm text-[#6B7280] dark:text-gray-400">
               {t.note}
             </p>
           )}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback, useRef } from "react";
+import React, { createContext, useContext, useState, useCallback } from "react";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 
 export type ToastType = "success" | "error" | "info";
@@ -65,29 +65,29 @@ function ToastCard({ toast, onClose }: { toast: ToastItem; onClose: () => void }
 
   const styleConfig = {
     success: {
-      border: "border-emerald-200/90",
-      bg: "bg-white",
-      shadow: "shadow-lg shadow-emerald-500/5",
-      iconBg: "bg-emerald-50 text-emerald-600 border border-emerald-100",
-      titleColor: "text-emerald-950",
+      border: "border-emerald-200/90 dark:border-emerald-800/80",
+      bg: "bg-white dark:bg-gray-800",
+      shadow: "shadow-lg shadow-emerald-500/5 dark:shadow-black/20",
+      iconBg: "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800/50",
+      titleColor: "text-emerald-950 dark:text-emerald-200",
       progressColor: "bg-emerald-500",
       icon: CheckCircle2,
     },
     error: {
-      border: "border-red-200/90",
-      bg: "bg-white",
-      shadow: "shadow-lg shadow-red-500/5",
-      iconBg: "bg-red-50 text-red-600 border border-red-100",
-      titleColor: "text-red-950",
+      border: "border-red-200/90 dark:border-red-800/80",
+      bg: "bg-white dark:bg-gray-800",
+      shadow: "shadow-lg shadow-red-500/5 dark:shadow-black/20",
+      iconBg: "bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 border border-red-100 dark:border-red-800/50",
+      titleColor: "text-red-950 dark:text-red-200",
       progressColor: "bg-red-500",
       icon: AlertCircle,
     },
     info: {
-      border: "border-orange-200/90",
-      bg: "bg-white",
-      shadow: "shadow-lg shadow-orange-500/5",
-      iconBg: "bg-orange-50 text-[#EA580C] border border-orange-100",
-      titleColor: "text-orange-950",
+      border: "border-orange-200/90 dark:border-orange-800/80",
+      bg: "bg-white dark:bg-gray-800",
+      shadow: "shadow-lg shadow-orange-500/5 dark:shadow-black/20",
+      iconBg: "bg-orange-50 dark:bg-orange-950/50 text-[#EA580C] dark:text-orange-400 border border-orange-100 dark:border-orange-800/50",
+      titleColor: "text-orange-950 dark:text-orange-200",
       progressColor: "bg-[#F97316]",
       icon: Info,
     },
@@ -111,7 +111,7 @@ function ToastCard({ toast, onClose }: { toast: ToastItem; onClose: () => void }
               {toast.title}
             </p>
           )}
-          <p className="text-xs text-[#374151] leading-relaxed break-words">
+          <p className="text-xs text-[#374151] dark:text-gray-300 leading-relaxed break-words">
             {toast.message}
           </p>
         </div>
@@ -120,7 +120,7 @@ function ToastCard({ toast, onClose }: { toast: ToastItem; onClose: () => void }
           type="button"
           onClick={onClose}
           aria-label="Tutup Notifikasi"
-          className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition-colors shrink-0 -mr-1 -mt-1 cursor-pointer"
+          className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors shrink-0 -mr-1 -mt-1 cursor-pointer"
         >
           <X size={15} />
         </button>
@@ -128,7 +128,7 @@ function ToastCard({ toast, onClose }: { toast: ToastItem; onClose: () => void }
 
       {/* Auto-dismiss Animated Progress Line */}
       {duration > 0 && (
-        <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gray-100 overflow-hidden">
+        <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gray-100 dark:bg-gray-700 overflow-hidden">
           <div
             className={`h-full ${styleConfig.progressColor}`}
             style={{

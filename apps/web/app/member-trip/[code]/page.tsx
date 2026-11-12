@@ -37,9 +37,13 @@ import type {
   MemberExpenseItem,
   MemberChecklistItem,
 } from "@/lib/members";
-import { ToastProvider, useToast } from "@/context/ToastContext";
+import { useToast } from "@/context/ToastContext";
+import { useLocale } from "@/context/LocaleContext";
+import { ThemeSwitcher } from "@/components/shared/ThemeSwitcher";
+import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 
 function MemberTripContent() {
+  const { locale, dict, formatCurrency, formatDate } = useLocale();
   const routeParams = useParams();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
@@ -566,8 +570,7 @@ function MemberTripContent() {
     if (!dateStr) return "";
     try {
       const cleanDate = dateStr.includes("T") ? dateStr.split("T")[0] : dateStr;
-      const d = new Date(`${cleanDate}T00:00:00`);
-      return d.toLocaleDateString("id-ID", {
+      return formatDate(`${cleanDate}T00:00:00`, {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -641,39 +644,42 @@ function MemberTripContent() {
 
 
   return (
-    <div className="min-h-screen bg-[#FDFBF9] text-[#1F2937] pb-16">
+    <div className="min-h-screen bg-[#FDFBF9] dark:bg-gray-950 text-[#1F2937] dark:text-gray-100 pb-16 transition-colors duration-200">
       {/* ── TOP HEADER / NAVBAR ──────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-[#E5E7EB]">
+      <header className="sticky top-0 z-40 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-[#E5E7EB] dark:border-gray-800 transition-colors">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
+            <span className="p-1.5 rounded-lg bg-orange-100 dark:bg-orange-950/60 text-[#EA580C] dark:text-orange-400">
               <Compass size={20} />
             </span>
-            <span className="text-lg font-bold text-[#1F2937] tracking-tight">Holidayku</span>
+            <span className="text-lg font-bold text-[#1F2937] dark:text-white tracking-tight">Holidayku</span>
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <LanguageSwitcher />
+            <ThemeSwitcher />
+
             {member.role === "admin" ? (
               <>
                 <Link
                   href={`/dashboard/checklist?tripId=${encodeURIComponent(trip.id)}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-[#EA580C] border border-orange-200 hover:bg-orange-50 transition-colors shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-gray-800 text-[#EA580C] dark:text-orange-400 border border-orange-200 dark:border-gray-700 hover:bg-orange-50 dark:hover:bg-gray-700 transition-colors shadow-2xs"
                   title="Kembali ke master checklist pengelola trip"
                 >
                   <ShieldCheck size={14} />
                   <span className="hidden sm:inline">Master Checklist Admin</span>
                 </Link>
 
-                <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 border border-orange-200/60">
+                <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/40 border border-orange-200/60 dark:border-orange-900/40">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-semibold text-orange-950">
-                    Mode Admin: <span className="font-bold text-[#EA580C]">{member.name}</span>
+                  <span className="text-xs font-semibold text-orange-950 dark:text-orange-300">
+                    Mode Admin: <span className="font-bold text-[#EA580C] dark:text-orange-400">{member.name}</span>
                   </span>
                 </div>
 
                 <Link
                   href="/dashboard"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] hover:text-[#1F2937] hover:bg-gray-100 border border-[#E5E7EB] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] dark:text-gray-300 hover:text-[#1F2937] dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 border border-[#E5E7EB] dark:border-gray-700 transition-colors"
                   title="Kembali ke Dashboard Utama"
                 >
                   <span className="hidden sm:inline">Dashboard</span>
@@ -681,21 +687,21 @@ function MemberTripContent() {
               </>
             ) : (
               <>
-                <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 border border-orange-200/60">
+                <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/40 border border-orange-200/60 dark:border-orange-900/40">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-semibold text-orange-950">
-                    Mode Member: <span className="font-bold text-[#EA580C]">{member.name}</span>
+                  <span className="text-xs font-semibold text-orange-950 dark:text-orange-300">
+                    Mode Member: <span className="font-bold text-[#EA580C] dark:text-orange-400">{member.name}</span>
                   </span>
                 </div>
 
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] hover:text-red-600 hover:bg-red-50 border border-[#E5E7EB] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 border border-[#E5E7EB] dark:border-gray-700 transition-colors cursor-pointer"
                   title="Keluar dari mode member"
                 >
                   <LogOut size={13} />
-                  <span className="hidden sm:inline">Ganti Kode</span>
+                  <span className="hidden sm:inline">{locale === "id" ? "Ganti Kode" : "Change Code"}</span>
                 </button>
               </>
             )}
@@ -705,45 +711,40 @@ function MemberTripContent() {
 
       {/* ── HERO BANNER WITH PERSONAL GREETING ───────────────────────────────── */}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
-        <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#FFF7ED] via-[#FFEDD5] to-[#FED7AA] border border-orange-200/80 p-6 sm:p-8 shadow-xs">
+        <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#FFF7ED] via-[#FFEDD5] to-[#FED7AA] dark:from-orange-950/40 dark:via-gray-900 dark:to-orange-950/20 border border-orange-200/80 dark:border-orange-900/40 p-6 sm:p-8 shadow-xs">
           <div className="relative z-10 max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 text-[#C2410C] text-xs font-bold shadow-2xs mb-3 border border-orange-200">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 dark:bg-gray-800/80 text-[#C2410C] dark:text-orange-400 text-xs font-bold shadow-2xs mb-3 border border-orange-200 dark:border-gray-700">
               <Sparkles size={13} className="text-[#F97316]" />
               <span>Personal Holiday Access</span>
             </div>
 
             {/* MANDATORY PERSONAL GREETING */}
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#7C2D12] tracking-tight leading-snug mb-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#7C2D12] dark:text-orange-200 tracking-tight leading-snug mb-2">
               Hi, {member.name}! 👋
             </h1>
-            <p className="text-sm sm:text-base text-[#9A3412] font-medium leading-relaxed mb-6">
-              Berikut rencana perjalanan liburanmu ke{" "}
+            <p className="text-sm sm:text-base text-[#9A3412] dark:text-orange-300/90 font-medium leading-relaxed mb-6">
+              {locale === "id"
+                ? `Berikut rencana perjalanan liburanmu ke `
+                : `Here is your holiday itinerary to `}
               <span className="font-bold underline decoration-[#F97316] decoration-2 underline-offset-4">
                 {trip.destination}
               </span>
-              . Simpan checklist dan catat pengeluaran pribadimu di sini.
+              {locale === "id"
+                ? `. Simpan checklist dan catat pengeluaran pribadimu di sini.`
+                : `. Keep your checklist and track your personal expenses here.`}
             </p>
 
             {/* Quick Trip Badges */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="px-3 py-1.5 rounded-xl bg-white/90 text-[#374151] font-semibold border border-orange-200/60 flex items-center gap-1.5 shadow-2xs">
+              <span className="px-3 py-1.5 rounded-xl bg-white/90 dark:bg-gray-800 text-[#374151] dark:text-gray-200 font-semibold border border-orange-200/60 dark:border-gray-700 flex items-center gap-1.5 shadow-2xs">
                 <MapPin size={13} className="text-[#F97316]" />
                 {trip.destination}
               </span>
-              <span className="px-3 py-1.5 rounded-xl bg-white/90 text-[#374151] font-semibold border border-orange-200/60 flex items-center gap-1.5 shadow-2xs">
+              <span className="px-3 py-1.5 rounded-xl bg-white/90 dark:bg-gray-800 text-[#374151] dark:text-gray-200 font-semibold border border-orange-200/60 dark:border-gray-700 flex items-center gap-1.5 shadow-2xs">
                 <Calendar size={13} className="text-[#F97316]" />
-                {new Date(trip.start_date).toLocaleDateString("id-ID", {
-                  day: "numeric",
-                  month: "short",
-                })}{" "}
-                -{" "}
-                {new Date(trip.end_date).toLocaleDateString("id-ID", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })}
+                {formatDateClean(trip.start_date)} - {formatDateClean(trip.end_date)}
               </span>
-              <span className="px-3 py-1.5 rounded-xl bg-white/90 text-[#374151] font-semibold border border-orange-200/60 font-mono text-[#C2410C] shadow-2xs">
+              <span className="px-3 py-1.5 rounded-xl bg-white/90 dark:bg-gray-800 text-[#374151] dark:text-gray-200 font-semibold border border-orange-200/60 dark:border-gray-700 font-mono text-[#C2410C] dark:text-orange-400 shadow-2xs">
                 Trip: {trip.trip_code}
               </span>
             </div>
@@ -753,18 +754,18 @@ function MemberTripContent() {
 
       {/* ── TABS NAVIGATION ──────────────────────────────────────────────────── */}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-6">
-        <div className="flex items-center gap-1.5 sm:gap-2 border-b border-[#E5E7EB] pb-px overflow-x-auto scrollbar-none">
+        <div className="flex items-center gap-1.5 sm:gap-2 border-b border-[#E5E7EB] dark:border-gray-800 pb-px overflow-x-auto scrollbar-none">
           <button
             type="button"
             onClick={() => setActiveTab("overview")}
             className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "overview"
-                ? "border-[#F97316] text-[#EA580C]"
-                : "border-transparent text-[#6B7280] hover:text-[#1F2937]"
+                ? "border-[#F97316] text-[#EA580C] dark:text-[#F97316]"
+                : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
             }`}
           >
             <Compass size={16} />
-            <span>Rencana & Agenda</span>
+            <span>{locale === "en" ? "Plan & Agenda" : "Rencana & Agenda"}</span>
           </button>
 
           <button
@@ -772,14 +773,14 @@ function MemberTripContent() {
             onClick={() => setActiveTab("checklists")}
             className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "checklists"
-                ? "border-[#F97316] text-[#EA580C]"
-                : "border-transparent text-[#6B7280] hover:text-[#1F2937]"
+                ? "border-[#F97316] text-[#EA580C] dark:text-[#F97316]"
+                : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
             }`}
           >
             <CheckSquare size={16} />
             <span>Checklist</span>
             {checklistsData && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-orange-100 text-[#C2410C]">
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 dark:bg-orange-950/50 text-[#C2410C] dark:text-orange-300 border border-orange-200/60 dark:border-orange-800/40">
                 {completedChecklistCount}/{totalChecklistCount}
               </span>
             )}
@@ -790,14 +791,14 @@ function MemberTripContent() {
             onClick={() => setActiveTab("budget")}
             className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "budget"
-                ? "border-[#F97316] text-[#EA580C]"
-                : "border-transparent text-[#6B7280] hover:text-[#1F2937]"
+                ? "border-[#F97316] text-[#EA580C] dark:text-[#F97316]"
+                : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
             }`}
           >
             <Wallet size={16} />
-            <span>Patungan Biaya</span>
+            <span>{locale === "en" ? "Shared Budget" : "Patungan Biaya"}</span>
             {budget_categories.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-orange-100 text-[#C2410C]">
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 dark:bg-orange-950/50 text-[#C2410C] dark:text-orange-300 border border-orange-200/60 dark:border-orange-800/40">
                 {budget_categories.length}
               </span>
             )}
@@ -808,14 +809,14 @@ function MemberTripContent() {
             onClick={() => setActiveTab("expenses")}
             className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "expenses"
-                ? "border-[#F97316] text-[#EA580C]"
-                : "border-transparent text-[#6B7280] hover:text-[#1F2937]"
+                ? "border-[#F97316] text-[#EA580C] dark:text-[#F97316]"
+                : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
             }`}
           >
             <Receipt size={16} />
-            <span>Catatan Pribadi</span>
+            <span>{locale === "en" ? "Personal Notes" : "Catatan Pribadi"}</span>
             {expenses.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800">
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40">
                 {expenses.length}
               </span>
             )}
@@ -993,7 +994,7 @@ function MemberTripContent() {
                   </button>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-orange-50/50 border border-orange-100">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#E5E7EB]">
                   <div>
                     <span className="text-[11px] font-bold text-[#9A3412] uppercase tracking-wider block">
                       Total Estimasi Tiap Orang
@@ -1043,78 +1044,86 @@ function MemberTripContent() {
             {/* 1. Progress Stat Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {/* Total Kebutuhan */}
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-2xs">
+              <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-2xs">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] sm:text-xs font-semibold text-[#6B7280]">Total Kebutuhan</span>
-                  <div className="w-8 h-8 rounded-lg bg-orange-50 text-[#F97316] flex items-center justify-center border border-orange-100">
+                  <span className="text-[11px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    {locale === "en" ? "Total Items" : "Total Kebutuhan"}
+                  </span>
+                  <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-950/40 text-[#F97316] dark:text-orange-400 flex items-center justify-center border border-orange-100 dark:border-orange-800/40">
                     <CheckSquare size={16} />
                   </div>
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
+                <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white tracking-tight">
                   {totalChecklistCount}
                 </p>
-                <p className="text-[10px] sm:text-[11px] text-[#6B7280] mt-1">
-                  Trip & persiapan pribadi
+                <p className="text-[10px] sm:text-[11px] text-gray-500 dark:text-gray-400 mt-1">
+                  {locale === "en" ? "Trip & personal prep" : "Trip & persiapan pribadi"}
                 </p>
               </div>
 
               {/* Selesai Disiapkan */}
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-2xs">
+              <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-2xs">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] sm:text-xs font-semibold text-[#6B7280]">Selesai Disiapkan</span>
-                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
+                  <span className="text-[11px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    {locale === "en" ? "Completed" : "Selesai Disiapkan"}
+                  </span>
+                  <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-100 dark:border-emerald-800/40">
                     <CheckCircle2 size={16} />
                   </div>
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-emerald-600 tracking-tight">
+                <p className="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400 tracking-tight">
                   {completedChecklistCount}
                 </p>
-                <p className="text-[10px] sm:text-[11px] text-emerald-700 font-medium mt-1">
-                  Sudah siap dibawa
+                <p className="text-[10px] sm:text-[11px] text-emerald-700 dark:text-emerald-400 font-medium mt-1">
+                  {locale === "en" ? "Ready to pack" : "Sudah siap dibawa"}
                 </p>
               </div>
 
               {/* Belum Disiapkan */}
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-2xs">
+              <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-2xs">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] sm:text-xs font-semibold text-[#6B7280]">Belum Disiapkan</span>
-                  <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
+                  <span className="text-[11px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    {locale === "en" ? "Needs Prep" : "Belum Disiapkan"}
+                  </span>
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-100 dark:border-amber-800/40">
                     <Clock size={16} />
                   </div>
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-amber-600 tracking-tight">
+                <p className="text-xl sm:text-2xl font-bold text-amber-600 dark:text-amber-400 tracking-tight">
                   {pendingChecklistCount}
                 </p>
-                <p className="text-[10px] sm:text-[11px] text-amber-700 font-medium mt-1">
-                  Perlu disiapkan
+                <p className="text-[10px] sm:text-[11px] text-amber-700 dark:text-amber-400 font-medium mt-1">
+                  {locale === "en" ? "Needs to be prepared" : "Perlu disiapkan"}
                 </p>
               </div>
 
               {/* Kesiapan Perjalanan */}
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-2xs">
+              <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-2xs">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] sm:text-xs font-semibold text-[#6B7280]">Kesiapan</span>
+                  <span className="text-[11px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    {locale === "en" ? "Readiness" : "Kesiapan"}
+                  </span>
                   <span
                     className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
                       progressChecklistPercent === 100
-                        ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                        ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50"
                         : progressChecklistPercent > 50
-                        ? "bg-orange-50 text-orange-700 border-orange-200"
-                        : "bg-gray-100 text-gray-700 border-gray-200"
+                        ? "bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/50"
+                        : "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700"
                     }`}
                   >
                     {progressChecklistPercent === 100
-                      ? "Lengkap"
+                      ? (locale === "en" ? "Complete" : "Lengkap")
                       : progressChecklistPercent > 50
-                      ? "Hampir Siap"
-                      : "Awal"}
+                      ? (locale === "en" ? "Almost Ready" : "Hampir Siap")
+                      : (locale === "en" ? "Started" : "Awal")}
                   </span>
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight">
+                <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white tracking-tight">
                   {progressChecklistPercent}%
                 </p>
                 {/* Progress bar */}
-                <div className="w-full bg-gray-100 rounded-full h-2 mt-2 overflow-hidden">
+                <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-2 mt-2 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${
                       progressChecklistPercent === 100
@@ -1130,27 +1139,31 @@ function MemberTripContent() {
             </div>
 
             {/* 2. Personal Checklist Add Form Card with Quota 0/5 */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-gray-100">
+            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xs space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-gray-100 dark:border-gray-800">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100 shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 flex items-center justify-center border border-purple-100 dark:border-purple-800/40 shrink-0">
                     <User size={16} />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold text-[#1F2937]">Checklist Tambahan Pribadi</h3>
+                      <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                        {locale === "en" ? "Additional Personal Checklist" : "Checklist Tambahan Pribadi"}
+                      </h3>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
                           personalChecklistCount >= 5
-                            ? "bg-red-50 text-red-700 border-red-200"
-                            : "bg-purple-50 text-purple-700 border-purple-200"
+                            ? "bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/40"
+                            : "bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/40"
                         }`}
                       >
-                        {personalChecklistCount}/5 Item Pribadi
+                        {personalChecklistCount}/5 {locale === "en" ? "Personal Items" : "Item Pribadi"}
                       </span>
                     </div>
-                    <p className="text-xs text-[#6B7280]">
-                      Tambah perlengkapan khusus untuk kebutuhanmu sendiri (maks. 5 item).
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      {locale === "en"
+                        ? "Add special packing items for your own needs (max. 5 items)."
+                        : "Tambah perlengkapan khusus untuk kebutuhanmu sendiri (maks. 5 item)."}
                     </p>
                   </div>
                 </div>
@@ -1169,10 +1182,10 @@ function MemberTripContent() {
                     }}
                     placeholder={
                       personalChecklistCount >= 5
-                        ? "Batas maksimal 5 item pribadi tercapai"
-                        : "Tambah persiapan pribadi (contoh: Obat pribadi, Jaket tebal)..."
+                        ? (locale === "en" ? "Maximum limit of 5 personal items reached" : "Batas maksimal 5 item pribadi tercapai")
+                        : (locale === "en" ? "Add personal prep item (e.g., Personal medication, Warm jacket)..." : "Tambah persiapan pribadi (contoh: Obat pribadi, Jaket tebal)...")
                     }
-                    className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:bg-gray-100 disabled:cursor-not-allowed transition-all"
+                    className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-[#F97316] dark:focus:border-[#F97316] focus:bg-white dark:focus:bg-gray-800 focus:outline-none disabled:bg-gray-100 dark:disabled:bg-gray-800/40 disabled:cursor-not-allowed transition-all"
                     maxLength={255}
                   />
                   <button
@@ -1185,11 +1198,11 @@ function MemberTripContent() {
                     ) : (
                       <Plus size={15} />
                     )}
-                    <span>Tambah</span>
+                    <span>{locale === "en" ? "Add" : "Tambah"}</span>
                   </button>
                 </div>
                 {checklistError && (
-                  <p className="text-xs text-red-600 flex items-center gap-1">
+                  <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1">
                     <AlertCircle size={12} />
                     <span>{checklistError}</span>
                   </p>
@@ -1199,73 +1212,73 @@ function MemberTripContent() {
 
             {/* 3. Filter Tabs Toolbar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-1.5 bg-gray-100/80 p-1 rounded-xl self-start">
+              <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800/90 p-1 rounded-xl self-start border border-gray-200/80 dark:border-gray-700/80">
                 <button
                   type="button"
                   onClick={() => setChecklistFilter("all")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
                     checklistFilter === "all"
-                      ? "bg-white text-[#1F2937] shadow-xs"
-                      : "text-[#6B7280] hover:text-[#1F2937]"
+                      ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs border-gray-200/60 dark:border-gray-700"
+                      : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-700/50"
                   }`}
                 >
-                  Semua ({totalChecklistCount})
+                  {locale === "en" ? "All" : "Semua"} ({totalChecklistCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => setChecklistFilter("pending")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
                     checklistFilter === "pending"
-                      ? "bg-white text-amber-700 shadow-xs"
-                      : "text-[#6B7280] hover:text-[#1F2937]"
+                      ? "bg-white dark:bg-gray-900 text-amber-700 dark:text-amber-400 shadow-xs border-amber-200/60 dark:border-amber-800/60"
+                      : "border-transparent text-gray-500 dark:text-gray-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50/50 dark:hover:bg-amber-950/30"
                   }`}
                 >
-                  Belum Selesai ({pendingChecklistCount})
+                  {locale === "en" ? "Pending" : "Belum Selesai"} ({pendingChecklistCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => setChecklistFilter("completed")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
                     checklistFilter === "completed"
-                      ? "bg-white text-emerald-700 shadow-xs"
-                      : "text-[#6B7280] hover:text-[#1F2937]"
+                      ? "bg-white dark:bg-gray-900 text-emerald-700 dark:text-emerald-400 shadow-xs border-emerald-200/60 dark:border-emerald-800/60"
+                      : "border-transparent text-gray-500 dark:text-gray-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/30"
                   }`}
                 >
-                  Selesai ({completedChecklistCount})
+                  {locale === "en" ? "Completed" : "Selesai"} ({completedChecklistCount})
                 </button>
               </div>
 
-              <div className="text-xs text-[#6B7280] flex items-center gap-3">
+              <div className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-3">
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                  <span>Kebutuhan Trip</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+                  <span>{locale === "en" ? "Trip Essentials" : "Kebutuhan Trip"}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
-                  <span>Pribadi</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0" />
+                  <span>{locale === "en" ? "Personal" : "Pribadi"}</span>
                 </span>
               </div>
             </div>
 
             {/* 4. Unified Checklist Items List */}
             {filteredChecklistItems.length === 0 ? (
-              <div className="py-12 text-center text-xs text-[#6B7280] bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-2xs space-y-2">
-                <CheckSquare size={28} className="mx-auto text-gray-300 mb-1" />
-                <p className="font-semibold text-[#374151]">
+              <div className="py-12 text-center text-xs text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-2xs space-y-2">
+                <CheckSquare size={28} className="mx-auto text-gray-300 dark:text-gray-600 mb-1" />
+                <p className="font-semibold text-gray-700 dark:text-gray-200">
                   {checklistFilter === "pending"
-                    ? "Semua item pada daftar ini telah selesai disiapkan! 🎉"
+                    ? (locale === "en" ? "All items on this list have been prepared! 🎉" : "Semua item pada daftar ini telah selesai disiapkan! 🎉")
                     : checklistFilter === "completed"
-                    ? "Belum ada item yang dicentang selesai."
-                    : "Belum ada item checklist pada perjalanan ini."}
+                    ? (locale === "en" ? "No items marked completed yet." : "Belum ada item yang dicentang selesai.")
+                    : (locale === "en" ? "No checklist items for this trip yet." : "Belum ada item checklist pada perjalanan ini.")}
                 </p>
-                <p className="text-[11px] text-[#9CA3AF]">
+                <p className="text-[11px] text-gray-400 dark:text-gray-500">
                   {checklistFilter === "all"
-                    ? "Checklist trip dari admin atau item pribadimu akan muncul di sini."
-                    : "Ganti filter di atas untuk melihat item lainnya."}
+                    ? (locale === "en" ? "Trip checklist from admin or your personal items will appear here." : "Checklist trip dari admin atau item pribadimu akan muncul di sini.")
+                    : (locale === "en" ? "Change the filter above to view other items." : "Ganti filter di atas untuk melihat item lainnya.")}
                 </p>
               </div>
             ) : (
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden shadow-2xs divide-y divide-gray-100">
+              <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden shadow-2xs divide-y divide-gray-100 dark:divide-gray-800">
                 {filteredChecklistItems.map((item) => {
                   const isToggling = togglingChecklistIds.has(item.id);
                   const isTripSource = item.source === "trip";
@@ -1274,7 +1287,9 @@ function MemberTripContent() {
                     <div
                       key={item.id}
                       className={`p-3.5 sm:p-4 flex items-center justify-between gap-3 transition-colors ${
-                        item.is_completed ? "bg-gray-50/60" : "bg-white hover:bg-orange-50/20"
+                        item.is_completed
+                          ? "bg-slate-50/70 dark:bg-gray-900/60"
+                          : "bg-white dark:bg-gray-900 hover:bg-orange-50/20 dark:hover:bg-gray-800/40"
                       }`}
                     >
                       {/* Checkbox & Item info */}
@@ -1284,11 +1299,11 @@ function MemberTripContent() {
                           type="button"
                           onClick={() => handleToggleChecklist(item)}
                           disabled={isToggling}
-                          aria-label={item.is_completed ? "Tandai belum selesai" : "Tandai selesai"}
+                          aria-label={item.is_completed ? (locale === "en" ? "Mark incomplete" : "Tandai belum selesai") : (locale === "en" ? "Mark complete" : "Tandai selesai")}
                           className={`w-5 h-5 rounded-lg flex items-center justify-center border transition-all shrink-0 cursor-pointer ${
                             item.is_completed
                               ? "bg-emerald-500 border-emerald-500 text-white shadow-2xs"
-                              : "border-gray-300 hover:border-[#F97316] bg-white"
+                              : "border-gray-300 dark:border-gray-600 hover:border-[#F97316] dark:hover:border-[#F97316] bg-white dark:bg-gray-800 text-transparent"
                           } ${isToggling ? "opacity-50" : ""}`}
                         >
                           {isToggling ? (
@@ -1304,10 +1319,10 @@ function MemberTripContent() {
                           className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 flex-1 min-w-0 cursor-pointer select-none"
                         >
                           <span
-                            className={`text-xs sm:text-sm font-semibold truncate transition-colors ${
+                            className={`text-xs sm:text-sm truncate transition-colors ${
                               item.is_completed
-                                ? "line-through text-gray-400 font-normal"
-                                : "text-[#1F2937]"
+                                ? "line-through text-gray-400 dark:text-gray-400 font-normal"
+                                : "font-semibold text-gray-900 dark:text-gray-100"
                             }`}
                           >
                             {item.item}
@@ -1315,14 +1330,18 @@ function MemberTripContent() {
 
                           <span className="shrink-0 self-start sm:self-auto">
                             {isTripSource ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition-opacity ${
+                                item.is_completed ? "opacity-75 " : ""
+                              }bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/40`}>
                                 <Users size={10} />
-                                <span>Kebutuhan Trip</span>
+                                <span>{locale === "en" ? "Trip Essentials" : "Kebutuhan Trip"}</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition-opacity ${
+                                item.is_completed ? "opacity-75 " : ""
+                              }bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/40`}>
                                 <User size={10} />
-                                <span>Pribadi</span>
+                                <span>{locale === "en" ? "Personal" : "Pribadi"}</span>
                               </span>
                             )}
                           </span>
@@ -1335,8 +1354,8 @@ function MemberTripContent() {
                           <button
                             type="button"
                             onClick={() => handleDeleteChecklist(item.id, item.item)}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                            title="Hapus item checklist pribadi"
+                            className="p-1.5 rounded-lg text-gray-400 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                            title={locale === "en" ? "Delete personal checklist item" : "Hapus item checklist pribadi"}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1432,7 +1451,7 @@ function MemberTripContent() {
             </div>
 
             {/* Informational callout card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-orange-50/60 border border-orange-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <h4 className="text-xs font-bold text-[#9A3412] flex items-center gap-1.5">
                   <Info size={14} />
@@ -1647,16 +1666,14 @@ function MemberTripContent() {
 
 export default function MemberTripPage() {
   return (
-    <ToastProvider>
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-[#FFFBF8] flex items-center justify-center">
-            <Loader2 className="animate-spin text-[#F97316]" size={36} />
-          </div>
-        }
-      >
-        <MemberTripContent />
-      </Suspense>
-    </ToastProvider>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FFFBF8] dark:bg-gray-950 flex items-center justify-center">
+          <Loader2 className="animate-spin text-[#F97316]" size={36} />
+        </div>
+      }
+    >
+      <MemberTripContent />
+    </Suspense>
   );
 }

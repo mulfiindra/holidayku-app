@@ -33,13 +33,13 @@ export default function FinalCTASection({ locale }: FinalCTASectionProps) {
         >
           {t.title}
         </h2>
-        <p className="mt-5 text-lg text-white/80">{t.description}</p>
+        <p className="mt-5 text-lg text-white/90">{t.description}</p>
 
         <div className="mt-10 flex justify-center">
           <Link
             href="/login"
             id="final-cta-button"
-            className="inline-flex items-center gap-3 rounded-xl bg-white px-8 py-4 text-base font-bold text-[#F97316] shadow-lg shadow-black/15 transition-all hover:bg-[#FFF7ED] hover:shadow-xl hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="inline-flex items-center gap-3 rounded-xl bg-white dark:bg-gray-900 px-8 py-4 text-base font-bold text-[#F97316] shadow-lg shadow-black/15 transition-all hover:bg-[#FFF7ED] dark:hover:bg-gray-800 hover:shadow-xl hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             {t.button}
             <ArrowRight size={20} aria-hidden="true" />

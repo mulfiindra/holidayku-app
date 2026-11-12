@@ -19,8 +19,17 @@ import {
   Edit2,
   X,
   Save,
+  Globe,
+  Palette,
+  Sun,
+  Moon,
+  Monitor,
 } from "lucide-react";
 import { useToast } from "@/context/ToastContext";
+import { useLocale } from "@/context/LocaleContext";
+import { useTheme } from "@/context/ThemeContext";
+import { ThemeSwitcher } from "@/components/shared/ThemeSwitcher";
+import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 
 interface UserProfile {
   id: string;
@@ -34,6 +43,8 @@ interface UserProfile {
 export default function ProfilePage() {
   const router = useRouter();
   const { showToast } = useToast();
+  const { locale, setLocale, dict } = useLocale();
+  const { theme, setTheme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Profile data state
@@ -844,6 +855,55 @@ export default function ProfilePage() {
             )}
           </button>
         </form>
+      </div>
+
+      {/* ── SECTION 3: DISPLAY & LANGUAGE PREFERENCES ────────────────────── */}
+      <div className="bg-white dark:bg-gray-900 rounded-2xl border border-[#E5E7EB] dark:border-gray-800 shadow-xs p-6 sm:p-8 transition-colors">
+        <div className="mb-6">
+          <h3 className="text-base font-bold text-[#1F2937] dark:text-white flex items-center gap-2">
+            <Palette size={18} className="text-[#F97316]" />
+            {locale === "id" ? "Preferensi Tampilan & Bahasa" : "Display & Language Preferences"}
+          </h3>
+          <p className="text-xs text-[#6B7280] dark:text-gray-400 mt-1">
+            {locale === "id"
+              ? "Sesuaikan mode tema gelap/terang dan bahasa utama antarmuka aplikasi."
+              : "Customize dark/light theme mode and primary interface language."}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Theme Preference */}
+          <div className="p-4 rounded-xl bg-[#F9FAFB] dark:bg-gray-800/60 border border-[#F3F4F6] dark:border-gray-700/60 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#6B7280] dark:text-gray-300 flex items-center gap-1.5">
+                <Palette size={14} className="text-[#9CA3AF]" />
+                {dict.common.theme}
+              </span>
+              <ThemeSwitcher />
+            </div>
+            <p className="text-xs text-[#6B7280] dark:text-gray-400">
+              {locale === "id"
+                ? "Pilih antara mode Terang, Gelap, atau Otomatis mengikuti preferensi sistem operasi."
+                : "Choose between Light, Dark, or System mode matching your operating system."}
+            </p>
+          </div>
+
+          {/* Language Preference */}
+          <div className="p-4 rounded-xl bg-[#F9FAFB] dark:bg-gray-800/60 border border-[#F3F4F6] dark:border-gray-700/60 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#6B7280] dark:text-gray-300 flex items-center gap-1.5">
+                <Globe size={14} className="text-[#9CA3AF]" />
+                {dict.common.language}
+              </span>
+              <LanguageSwitcher />
+            </div>
+            <p className="text-xs text-[#6B7280] dark:text-gray-400">
+              {locale === "id"
+                ? "Beralih antara Bahasa Indonesia dan English secara instan."
+                : "Switch instantly between Bahasa Indonesia and English."}
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -1,9 +1,10 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* =========================================================
    Holidayku Design Tokens
    Primary: Orange (#F97316)
-   Used by: Landing Page, future Admin Panel
    ========================================================= */
 :root {
   /* Brand Colors */
@@ -13,7 +14,7 @@
   --color-primary-muted:  #FED7AA;
 
   /* Neutrals */
-  --color-white:          #FFFFFF;
+  --color-surface-card:   #FFFFFF;
   --color-text:           #1F2937;
   --color-text-secondary: #6B7280;
   --color-border:         #E5E7EB;
@@ -23,9 +24,20 @@
   --font-sans: var(--font-manrope);
 }
 
+.dark {
+  --color-surface-card:   #111827;
+  --color-text:           #F9FAFB;
+  --color-text-secondary: #9CA3AF;
+  --color-border:         #374151;
+  --color-surface:        #1F2937;
+  --color-primary-light:  #431407;
+  --color-primary-muted:  #7C2D12;
+  color-scheme: dark;
+}
+
 @theme inline {
   --font-sans: var(--font-manrope);
-  --color-background: var(--color-white);
+  --color-background: var(--color-surface);
   --color-foreground: var(--color-text);
 }
 
@@ -37,7 +49,7 @@ html {
 }
 
 body {
-  background: var(--color-white);
+  background: var(--color-surface);
   color: var(--color-text);
   font-family: var(--font-sans), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -67,4 +79,330 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* =========================================================
+   Comprehensive Dark Mode Palette Adapters
+   ========================================================= */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #030712;
+  color: #f9fafb;
+}
+
+/* Surfaces & Card Containers */
+html.dark .bg-white {
+  background-color: #111827;
+}
+
+html.dark .bg-\[\#F9FAFB\],
+html.dark .bg-\[\#f9fafb\],
+html.dark .bg-\[\#FDFBF9\],
+html.dark .bg-\[\#fdfbf9\],
+html.dark .bg-\[\#FFFDF9\],
+html.dark .bg-\[\#fffdf9\],
+html.dark .bg-\[\#FFFBF8\],
+html.dark .bg-\[\#fffbf8\],
+html.dark .bg-\[\#FAFAFA\],
+html.dark .bg-\[\#fafafa\],
+html.dark .bg-\[\#FAF8F5\],
+html.dark .bg-\[\#faf8f5\],
+html.dark .bg-\[\#F8F5F0\],
+html.dark .bg-\[\#f8f5f0\] {
+  background-color: #030712;
+}
+
+/* Secondary & inner container backgrounds */
+html.dark .bg-gray-50,
+html.dark .bg-slate-50,
+html.dark .bg-gray-50\/60,
+html.dark .bg-gray-50\/75,
+html.dark .bg-gray-50\/80 {
+  background-color: #1a2234;
+}
+
+html.dark .bg-gray-100,
+html.dark .bg-slate-100,
+html.dark .bg-gray-100\/80 {
+  background-color: #1f2937;
+}
+
+html.dark .bg-gray-200,
+html.dark .bg-slate-200 {
+  background-color: #374151;
+}
+
+/* Borders & Dividers */
+html.dark .border-\[\#E5E7EB\],
+html.dark .border-\[\#e5e7eb\],
+html.dark .border-\[\#EFEAE2\],
+html.dark .border-\[\#efeae2\],
+html.dark .border-\[\#F4EFEA\],
+html.dark .border-\[\#f4efea\],
+html.dark .border-\[\#F3F4F6\],
+html.dark .border-\[\#f3f4f6\],
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1f2937;
+}
+
+/* =========================================================
+   Typography & Font Color Adapters for Dark Mode
+   ========================================================= */
+
+/* 1. Primary Headings / Strong Text (Light: black/near-black) */
+html.dark .text-\[\#111827\],
+html.dark .text-\[\#1F2937\],
+html.dark .text-\[\#1f2937\],
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-gray-900,
+html.dark .text-gray-800,
+html.dark .text-zinc-900,
+html.dark .text-zinc-800,
+html.dark .text-neutral-900,
+html.dark .text-neutral-800,
+html.dark .text-black {
+  color: #f9fafb;
+}
+
+/* 2. Secondary Text / Form Labels / Body Text (Light: dark slate/gray) */
+html.dark .text-\[\#374151\],
+html.dark .text-\[\#374151\],
+html.dark .text-\[\#4B5563\],
+html.dark .text-\[\#4b5563\],
+html.dark .text-slate-700,
+html.dark .text-gray-700 {
+  color: #e5e7eb;
+}
+
+/* 3. Descriptions, Timestamps, Table metadata (Light: medium slate/gray) */
+html.dark .text-\[\#6B7280\],
+html.dark .text-\[\#6b7280\],
+html.dark .text-slate-600,
+html.dark .text-gray-600 {
+  color: #cbd5e1;
+}
+
+/* 4. Muted, Captions, Subtext, Placeholders (Light: light slate/gray) */
+html.dark .text-\[\#9CA3AF\],
+html.dark .text-\[\#9ca3af\],
+html.dark .text-slate-500,
+html.dark .text-gray-500,
+html.dark .text-slate-400,
+html.dark .text-gray-400 {
+  color: #94a3b8;
+}
+
+/* 5. Interactive & Hover states */
+html.dark .hover\:text-\[\#1F2937\]:hover,
+html.dark .hover\:text-\[\#1f2937\]:hover,
+html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-gray-900:hover,
+html.dark .hover\:text-black:hover {
+  color: #ffffff;
+}
+
+html.dark .hover\:text-\[\#374151\]:hover,
+html.dark .hover\:text-slate-800:hover,
+html.dark .hover\:text-gray-800:hover {
+  color: #f3f4f6;
+}
+
+html.dark .hover\:bg-gray-50:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-\[\#FAF8F5\]:hover,
+html.dark .hover\:bg-\[\#faf8f5\]:hover,
+html.dark .hover\:bg-gray-100:hover,
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #1f2937;
+}
+
+/* 6. Form Controls & Dropdown Selects */
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: #1f2937;
+  color: #f9fafb;
+  border-color: #374151;
+}
+
+html.dark select option {
+  background-color: #1f2937;
+  color: #f9fafb;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #94a3b8;
+}
+
+/* 7. Tables */
+html.dark thead {
+  background-color: #1a2234;
+}
+
+html.dark th {
+  color: #94a3b8;
+}
+
+html.dark td {
+  color: #e5e7eb;
+}
+
+/* 8. Status & Category Badge Adapters */
+
+/* Orange / Brand Badges */
+html.dark .bg-\[\#FFF7ED\],
+html.dark .bg-\[\#fff7ed\],
+html.dark .bg-\[\#FFEDD5\],
+html.dark .bg-\[\#ffedd5\],
+html.dark .bg-orange-50,
+html.dark .bg-orange-100 {
+  background-color: rgba(67, 20, 7, 0.45);
+}
+
+html.dark .text-\[\#7C2D12\],
+html.dark .text-\[\#7c2d12\],
+html.dark .text-\[\#9A3412\],
+html.dark .text-\[\#9a3412\],
+html.dark .text-\[\#C2410C\],
+html.dark .text-\[\#c2410c\],
+html.dark .text-orange-950,
+html.dark .text-orange-900,
+html.dark .text-orange-800,
+html.dark .text-orange-700 {
+  color: #fed7aa;
+}
+
+html.dark .text-\[\#EA580C\],
+html.dark .text-\[\#ea580c\] {
+  color: #fb923c;
+}
+
+html.dark .border-orange-100,
+html.dark .border-orange-200,
+html.dark .border-\[\#FFEDD5\],
+html.dark .border-\[\#ffedd5\] {
+  border-color: rgba(234, 88, 12, 0.25);
+}
+
+/* Amber / Warning Badges */
+html.dark .bg-amber-50,
+html.dark .bg-amber-100 {
+  background-color: rgba(120, 53, 15, 0.35);
+}
+
+html.dark .text-amber-950,
+html.dark .text-amber-900,
+html.dark .text-amber-800,
+html.dark .text-amber-700 {
+  color: #fde68a;
+}
+
+html.dark .border-amber-100,
+html.dark .border-amber-200 {
+  border-color: rgba(217, 119, 6, 0.3);
+}
+
+/* Blue / Info Badges */
+html.dark .bg-blue-50,
+html.dark .bg-blue-100 {
+  background-color: rgba(30, 58, 138, 0.35);
+}
+
+html.dark .text-blue-950,
+html.dark .text-blue-900,
+html.dark .text-blue-800,
+html.dark .text-blue-700 {
+  color: #bfdbfe;
+}
+
+html.dark .border-blue-100,
+html.dark .border-blue-200 {
+  border-color: rgba(59, 130, 246, 0.3);
+}
+
+/* Emerald / Green / Admin Accents */
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-100,
+html.dark .bg-green-50,
+html.dark .bg-\[\#ECFDF5\],
+html.dark .bg-\[\#ecfdf5\],
+html.dark .bg-\[\#E8F5F1\],
+html.dark .bg-\[\#e8f5f1\] {
+  background-color: rgba(6, 78, 59, 0.35);
+}
+
+html.dark .text-emerald-950,
+html.dark .text-emerald-900,
+html.dark .text-emerald-800,
+html.dark .text-emerald-700,
+html.dark .text-green-800,
+html.dark .text-green-700,
+html.dark .text-\[\#065F46\],
+html.dark .text-\[\#065f46\],
+html.dark .text-\[\#0A5C47\],
+html.dark .text-\[\#0a5c47\],
+html.dark .text-\[\#0D7A5F\],
+html.dark .text-\[\#0d7a5f\],
+html.dark .text-\[\#14532D\],
+html.dark .text-\[\#14532d\] {
+  color: #a7f3d0;
+}
+
+html.dark .border-emerald-100,
+html.dark .border-emerald-200,
+html.dark .border-green-100,
+html.dark .border-green-200 {
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+/* Purple Badges */
+html.dark .bg-purple-50,
+html.dark .bg-purple-100 {
+  background-color: rgba(88, 28, 135, 0.35);
+}
+
+html.dark .text-purple-900,
+html.dark .text-purple-800,
+html.dark .text-purple-700 {
+  color: #e9d5ff;
+}
+
+html.dark .border-purple-100,
+html.dark .border-purple-200 {
+  border-color: rgba(168, 85, 247, 0.3);
+}
+
+/* Red / Rose / Danger Badges */
+html.dark .bg-red-50,
+html.dark .bg-red-100,
+html.dark .bg-rose-50,
+html.dark .bg-rose-100 {
+  background-color: rgba(136, 19, 55, 0.35);
+}
+
+html.dark .text-red-950,
+html.dark .text-red-900,
+html.dark .text-red-800,
+html.dark .text-red-700,
+html.dark .text-rose-900,
+html.dark .text-rose-800,
+html.dark .text-rose-700 {
+  color: #fecaca;
+}
+
+html.dark .border-red-100,
+html.dark .border-red-200,
+html.dark .border-rose-100,
+html.dark .border-rose-200 {
+  border-color: rgba(239, 68, 68, 0.3);
 }

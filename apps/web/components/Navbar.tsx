@@ -4,15 +4,21 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { MapPin, Menu, X } from "lucide-react";
 import type { Locale } from "@/lib/i18n";
-import { translations } from "@/lib/i18n";
+import { useLocale } from "@/context/LocaleContext";
+import { ThemeSwitcher } from "@/components/shared/ThemeSwitcher";
+import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 
 interface NavbarProps {
-  locale: Locale;
-  onLocaleChange: (locale: Locale) => void;
+  locale?: Locale;
+  onLocaleChange?: (locale: Locale) => void;
 }
 
-export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
-  const t = translations[locale].nav;
+export default function Navbar({ locale: propLocale, onLocaleChange }: NavbarProps) {
+  const { locale: contextLocale, setLocale: contextSetLocale, dict } = useLocale();
+  const locale = propLocale || contextLocale;
+  const onLocaleChangeHandler = onLocaleChange || contextSetLocale;
+  const t = dict.nav;
+
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
@@ -32,7 +38,7 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         isScrolled
-          ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-[#E5E7EB]"
+          ? "bg-white/95 dark:bg-gray-900/95 backdrop-blur-md shadow-xs border-b border-[#E5E7EB] dark:border-gray-800"
           : "bg-transparent"
       }`}
     >
@@ -43,7 +49,7 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
         {/* Logo */}
         <a
           href="#home"
-          className="flex items-center gap-2 font-bold text-xl text-[#1F2937]"
+          className="flex items-center gap-2 font-bold text-xl text-[#1F2937] dark:text-white"
           aria-label="Holidayku – Kembali ke beranda"
         >
           <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#F97316] text-white">
@@ -60,7 +66,7 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
             <a
               key={link.href}
               href={link.href}
-              className="text-sm font-medium text-[#6B7280] hover:text-[#F97316] transition-colors"
+              className="text-sm font-medium text-[#6B7280] dark:text-gray-300 hover:text-[#F97316] dark:hover:text-[#F97316] transition-colors"
             >
               {link.label}
             </a>
@@ -68,118 +74,66 @@ export default function Navbar({ locale, onLocaleChange }: NavbarProps) {
         </div>
 
         {/* Desktop Right */}
-        <div className="hidden md:flex items-center gap-4">
-          {/* Language Toggle */}
-          <div
-            className="flex items-center gap-1 text-sm font-medium"
-            role="group"
-            aria-label="Language selector"
-          >
-            <button
-              onClick={() => onLocaleChange("id")}
-              className={`px-2 py-1 rounded transition-colors ${
-                locale === "id"
-                  ? "text-[#F97316] font-semibold"
-                  : "text-[#6B7280] hover:text-[#1F2937]"
-              }`}
-              aria-pressed={locale === "id"}
-              aria-label="Bahasa Indonesia"
-            >
-              ID
-            </button>
-            <span className="text-[#E5E7EB]" aria-hidden="true">|</span>
-            <button
-              onClick={() => onLocaleChange("en")}
-              className={`px-2 py-1 rounded transition-colors ${
-                locale === "en"
-                  ? "text-[#F97316] font-semibold"
-                  : "text-[#6B7280] hover:text-[#1F2937]"
-              }`}
-              aria-pressed={locale === "en"}
-              aria-label="English"
-            >
-              EN
-            </button>
-          </div>
+        <div className="hidden md:flex items-center gap-3">
+          {/* Switchers */}
+          <LanguageSwitcher />
+          <ThemeSwitcher />
+
+          <div className="h-5 w-px bg-gray-200 dark:bg-gray-700 mx-1" aria-hidden="true" />
 
           <Link
             href="/login"
-            className="text-sm font-semibold text-[#4B5563] hover:text-[#F97316] transition-colors"
+            className="text-sm font-semibold text-[#4B5563] dark:text-gray-200 hover:text-[#F97316] transition-colors px-2 py-1"
           >
             {t.login}
           </Link>
 
           <a
             href="#create-trip"
-            className="inline-flex items-center gap-2 rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white transition-all hover:bg-[#EA580C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316]"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#F97316] px-4 py-2 text-sm font-semibold text-white transition-all hover:bg-[#EA580C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316]"
           >
             {t.createTrip}
           </a>
         </div>
 
         {/* Mobile Menu Button */}
-        <button
-          className="md:hidden flex items-center justify-center w-9 h-9 rounded-lg text-[#6B7280] hover:bg-[#FFF7ED] transition-colors"
-          onClick={() => setIsMobileOpen(!isMobileOpen)}
-          aria-expanded={isMobileOpen}
-          aria-controls="mobile-menu"
-          aria-label={isMobileOpen ? "Tutup menu" : "Buka menu"}
-        >
-          {isMobileOpen ? <X size={20} /> : <Menu size={20} />}
-        </button>
+        <div className="md:hidden flex items-center gap-2">
+          <ThemeSwitcher variant="compact" />
+          <button
+            className="flex items-center justify-center w-9 h-9 rounded-lg text-[#6B7280] dark:text-gray-300 hover:bg-[#FFF7ED] dark:hover:bg-gray-800 transition-colors"
+            onClick={() => setIsMobileOpen(!isMobileOpen)}
+            aria-expanded={isMobileOpen}
+            aria-controls="mobile-menu"
+            aria-label={isMobileOpen ? "Tutup menu" : "Buka menu"}
+          >
+            {isMobileOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
       </nav>
 
       {/* Mobile Menu */}
       {isMobileOpen && (
         <div
           id="mobile-menu"
-          className="md:hidden bg-white border-t border-[#E5E7EB] px-6 py-4 space-y-3"
+          className="md:hidden bg-white dark:bg-gray-900 border-t border-[#E5E7EB] dark:border-gray-800 px-6 py-4 space-y-3 shadow-lg"
         >
           {navLinks.map((link) => (
             <a
               key={link.href}
               href={link.href}
               onClick={() => setIsMobileOpen(false)}
-              className="block text-sm font-medium text-[#1F2937] hover:text-[#F97316] py-2 transition-colors"
+              className="block text-sm font-medium text-[#1F2937] dark:text-gray-200 hover:text-[#F97316] py-2 transition-colors"
             >
               {link.label}
             </a>
           ))}
-          <div className="pt-2 border-t border-[#E5E7EB] flex items-center justify-between">
-            <div
-              className="flex items-center gap-1 text-sm font-medium"
-              role="group"
-              aria-label="Language selector"
-            >
-              <button
-                onClick={() => onLocaleChange("id")}
-                className={`px-2 py-1 rounded ${
-                  locale === "id"
-                    ? "text-[#F97316] font-semibold"
-                    : "text-[#6B7280]"
-                }`}
-                aria-pressed={locale === "id"}
-              >
-                ID
-              </button>
-              <span className="text-[#E5E7EB]" aria-hidden="true">|</span>
-              <button
-                onClick={() => onLocaleChange("en")}
-                className={`px-2 py-1 rounded ${
-                  locale === "en"
-                    ? "text-[#F97316] font-semibold"
-                    : "text-[#6B7280]"
-                }`}
-                aria-pressed={locale === "en"}
-              >
-                EN
-              </button>
-            </div>
+          <div className="pt-3 border-t border-[#E5E7EB] dark:border-gray-800 flex items-center justify-between">
+            <LanguageSwitcher />
             <div className="flex items-center gap-2">
               <Link
                 href="/login"
                 onClick={() => setIsMobileOpen(false)}
-                className="inline-flex items-center rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1F2937] hover:bg-gray-50 transition-colors"
+                className="inline-flex items-center rounded-lg border border-[#E5E7EB] dark:border-gray-700 px-3 py-2 text-sm font-semibold text-[#1F2937] dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
               >
                 {t.login}
               </Link>

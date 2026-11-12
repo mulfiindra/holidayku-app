@@ -20,9 +20,11 @@ import {
 } from "lucide-react";
 import type { MasterBudgetCategory, MasterTransportationType } from "@/lib/admin-api";
 import { useToast } from "@/context/ToastContext";
+import { useLocale } from "@/context/LocaleContext";
 
 export default function AdminMasterDataPage() {
   const { showToast } = useToast();
+  const { locale, dict } = useLocale();
   const [activeTab, setActiveTab] = useState<"budget" | "transport">("budget");
 
   // Budget Categories state
@@ -144,8 +146,8 @@ export default function AdminMasterDataPage() {
       if (res.ok && json.status === "success") {
         showToast({
           type: "success",
-          title: "Berhasil",
-          message: json.message || "Kategori budget berhasil disimpan.",
+          title: locale === "id" ? "Berhasil" : "Success",
+          message: json.message || (editingBudget ? dict.admin.budgetCategoryUpdated : dict.admin.budgetCategoryAdded),
         });
         setShowAddBudgetModal(false);
         setEditingBudget(null);
@@ -157,16 +159,16 @@ export default function AdminMasterDataPage() {
       } else {
         showToast({
           type: "error",
-          title: "Gagal Menyimpan",
-          message: json.message || "Terjadi kesalahan saat menyimpan kategori.",
+          title: locale === "id" ? "Gagal Menyimpan" : "Failed to Save",
+          message: json.message || (locale === "id" ? "Terjadi kesalahan saat menyimpan kategori." : "An error occurred while saving category."),
         });
       }
     } catch (err) {
       console.error("[Save Budget Error]", err);
       showToast({
         type: "error",
-        title: "Kesalahan Koneksi",
-        message: "Gagal menghubungi server API.",
+        title: locale === "id" ? "Kesalahan Koneksi" : "Connection Error",
+        message: locale === "id" ? "Gagal menghubungi server API." : "Failed to connect to API server.",
       });
     } finally {
       setSubmittingBudget(false);
@@ -177,8 +179,12 @@ export default function AdminMasterDataPage() {
   const handleDeleteBudget = async (cat: MasterBudgetCategory) => {
     const isUsed = cat.usage_count > 0;
     const confirmMsg = isUsed
-      ? `Kategori "${cat.name}" sedang digunakan oleh ${cat.usage_count} perjalanan. Kategori akan dinonaktifkan (safe deactivation) agar tidak muncul pada template baru tanpa menghapus data perjalanan yang ada. Lanjutkan?`
-      : `Hapus kategori master "${cat.name}" secara permanen?`;
+      ? (locale === "id"
+          ? `Kategori "${cat.name}" sedang digunakan oleh ${cat.usage_count} perjalanan. Kategori akan dinonaktifkan (safe deactivation) agar tidak muncul pada template baru tanpa menghapus data perjalanan yang ada. Lanjutkan?`
+          : `Category "${cat.name}" is currently used in ${cat.usage_count} trips. It will be safely deactivated so it won't appear on new trips without altering existing trip records. Continue?`)
+      : (locale === "id"
+          ? `Hapus kategori master "${cat.name}" secara permanen?`
+          : `Permanently delete master category "${cat.name}"?`);
 
     if (!window.confirm(confirmMsg)) return;
 
@@ -190,15 +196,15 @@ export default function AdminMasterDataPage() {
       if (res.ok && json.status === "success") {
         showToast({
           type: json.action === "deactivated" ? "info" : "success",
-          title: json.action === "deactivated" ? "Kategori Dinonaktifkan" : "Kategori Dihapus",
+          title: json.action === "deactivated" ? (locale === "id" ? "Kategori Dinonaktifkan" : "Category Deactivated") : (locale === "id" ? "Kategori Dihapus" : "Category Deleted"),
           message: json.message,
         });
         fetchBudgetCategories();
       } else {
         showToast({
           type: "error",
-          title: "Gagal",
-          message: json.message || "Gagal memproses penghapusan.",
+          title: locale === "id" ? "Gagal" : "Failed",
+          message: json.message || (locale === "id" ? "Gagal memproses penghapusan." : "Failed to process deletion."),
         });
       }
     } catch (err) {
@@ -261,8 +267,8 @@ export default function AdminMasterDataPage() {
       if (res.ok && json.status === "success") {
         showToast({
           type: "success",
-          title: "Berhasil",
-          message: json.message || "Jenis transportasi berhasil disimpan.",
+          title: locale === "id" ? "Berhasil" : "Success",
+          message: json.message || (editingTransport ? dict.admin.transportTypeUpdated : dict.admin.transportTypeAdded),
         });
         setShowAddTransportModal(false);
         setEditingTransport(null);
@@ -274,16 +280,16 @@ export default function AdminMasterDataPage() {
       } else {
         showToast({
           type: "error",
-          title: "Gagal Menyimpan",
-          message: json.message || "Terjadi kesalahan saat menyimpan jenis transportasi.",
+          title: locale === "id" ? "Gagal Menyimpan" : "Failed to Save",
+          message: json.message || (locale === "id" ? "Terjadi kesalahan saat menyimpan jenis transportasi." : "An error occurred while saving transport mode."),
         });
       }
     } catch (err) {
       console.error("[Save Transport Error]", err);
       showToast({
         type: "error",
-        title: "Kesalahan Koneksi",
-        message: "Gagal menghubungi server API.",
+        title: locale === "id" ? "Kesalahan Koneksi" : "Connection Error",
+        message: locale === "id" ? "Gagal menghubungi server API." : "Failed to connect to API server.",
       });
     } finally {
       setSubmittingTransport(false);
@@ -294,8 +300,12 @@ export default function AdminMasterDataPage() {
   const handleDeleteTransport = async (t: MasterTransportationType) => {
     const isUsed = t.usage_count > 0;
     const confirmMsg = isUsed
-      ? `Jenis transportasi "${t.name}" sedang digunakan oleh ${t.usage_count} catatan perjalanan. Status akan dinonaktifkan tanpa menghapus riwayat perjalanan yang ada. Lanjutkan?`
-      : `Hapus jenis transportasi master "${t.name}" secara permanen?`;
+      ? (locale === "id"
+          ? `Jenis transportasi "${t.name}" sedang digunakan oleh ${t.usage_count} catatan perjalanan. Status akan dinonaktifkan tanpa menghapus riwayat perjalanan yang ada. Lanjutkan?`
+          : `Transport mode "${t.name}" is used in ${t.usage_count} trip records. It will be safely deactivated without altering existing trip records. Continue?`)
+      : (locale === "id"
+          ? `Hapus jenis transportasi master "${t.name}" secara permanen?`
+          : `Permanently delete master transport mode "${t.name}"?`);
 
     if (!window.confirm(confirmMsg)) return;
 
@@ -307,15 +317,15 @@ export default function AdminMasterDataPage() {
       if (res.ok && json.status === "success") {
         showToast({
           type: json.action === "deactivated" ? "info" : "success",
-          title: json.action === "deactivated" ? "Status Dinonaktifkan" : "Berhasil Dihapus",
+          title: json.action === "deactivated" ? (locale === "id" ? "Status Dinonaktifkan" : "Status Deactivated") : (locale === "id" ? "Berhasil Dihapus" : "Successfully Deleted"),
           message: json.message,
         });
         fetchTransportTypes();
       } else {
         showToast({
           type: "error",
-          title: "Gagal",
-          message: json.message || "Gagal memproses penghapusan.",
+          title: locale === "id" ? "Gagal" : "Failed",
+          message: json.message || (locale === "id" ? "Gagal memproses penghapusan." : "Failed to process deletion."),
         });
       }
     } catch (err) {
@@ -330,38 +340,40 @@ export default function AdminMasterDataPage() {
         <div>
           <h1 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
             <Database className="w-6 h-6 text-[#0D7A5F]" />
-            Data Master Global
+            {dict.admin.masterDataTitle}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Standarisasi data referensi aplikasi (kategori budget default dan jenis moda transportasi).
+            {dict.admin.masterDataSubtitle}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {activeTab === "budget" ? (
             <button
               onClick={handleOpenAddBudget}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0D7A5F] text-white rounded-xl text-xs md:text-sm font-semibold hover:bg-[#0A5C47] shadow-sm transition"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0D7A5F] text-white rounded-xl text-xs md:text-sm font-semibold hover:bg-[#0A5C47] shadow-sm transition cursor-pointer"
             >
-              <Plus className="w-4 h-4" /> Tambah Kategori Budget
+              <Plus className="w-4 h-4" /> {dict.admin.addBudgetCategory}
             </button>
           ) : (
             <button
               onClick={handleOpenAddTransport}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0D7A5F] text-white rounded-xl text-xs md:text-sm font-semibold hover:bg-[#0A5C47] shadow-sm transition"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0D7A5F] text-white rounded-xl text-xs md:text-sm font-semibold hover:bg-[#0A5C47] shadow-sm transition cursor-pointer"
             >
-              <Plus className="w-4 h-4" /> Tambah Jenis Transportasi
+              <Plus className="w-4 h-4" /> {dict.admin.addTransportType}
             </button>
           )}
         </div>
       </div>
 
       {/* Info Callout: Separation of Global Master vs Trip Instances */}
-      <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-4 text-xs text-amber-900 flex items-start gap-3">
+      <div className="border border-amber-200/80 rounded-2xl p-4 text-xs text-amber-900 flex items-start gap-3">
         <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <p className="font-semibold text-amber-950">Prinsip Integritas Data Master:</p>
+          <p className="font-semibold text-amber-950">
+            {locale === "id" ? "Prinsip Integritas Data Master:" : "Master Data Integrity Principle:"}
+          </p>
           <p className="text-amber-800 leading-relaxed">
-            Data Master berfungsi sebagai <strong>acuan/template default</strong> untuk perjalanan baru. Mengubah atau menonaktifkan data master di halaman ini <strong>tidak akan menghapus atau mengubah data historis</strong> perjalanan yang sudah ada di database. Nilai yang sedang digunakan oleh perjalanan menerapkan strategi <em>Safe Deactivation</em>.
+            {dict.admin.masterDataNotice}
           </p>
         </div>
       </div>
@@ -370,14 +382,14 @@ export default function AdminMasterDataPage() {
       <div className="flex border-b border-[#EFEAE2] gap-6 text-sm font-bold">
         <button
           onClick={() => setActiveTab("budget")}
-          className={`pb-3 flex items-center gap-2 transition relative ${
+          className={`pb-3 flex items-center gap-2 transition relative cursor-pointer ${
             activeTab === "budget"
               ? "text-[#0D7A5F]"
               : "text-slate-400 hover:text-slate-700"
           }`}
         >
           <Wallet className="w-4 h-4" />
-          Template Kategori Budget ({budgetCategories.length})
+          {dict.admin.tabBudget} ({budgetCategories.length})
           {activeTab === "budget" && (
             <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0D7A5F] rounded-t-full" />
           )}
@@ -385,14 +397,14 @@ export default function AdminMasterDataPage() {
 
         <button
           onClick={() => setActiveTab("transport")}
-          className={`pb-3 flex items-center gap-2 transition relative ${
+          className={`pb-3 flex items-center gap-2 transition relative cursor-pointer ${
             activeTab === "transport"
               ? "text-[#0D7A5F]"
               : "text-slate-400 hover:text-slate-700"
           }`}
         >
           <Plane className="w-4 h-4" />
-          Moda Transportasi ({transportTypes.length})
+          {dict.admin.tabTransport} ({transportTypes.length})
           {activeTab === "transport" && (
             <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0D7A5F] rounded-t-full" />
           )}
@@ -406,12 +418,12 @@ export default function AdminMasterDataPage() {
             <table className="w-full text-left text-xs md:text-sm">
               <thead className="bg-[#FAF8F5] border-b border-[#EFEAE2] text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 <tr>
-                  <th className="py-3.5 px-4 w-12 text-center">Urutan</th>
-                  <th className="py-3.5 px-4">Nama Kategori</th>
-                  <th className="py-3.5 px-4">Deskripsi / Peruntukan</th>
-                  <th className="py-3.5 px-4 text-center">Digunakan di Perjalanan</th>
-                  <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4 text-right">Aksi</th>
+                  <th className="py-3.5 px-4 w-12 text-center">{dict.admin.colOrder}</th>
+                  <th className="py-3.5 px-4">{dict.admin.colName}</th>
+                  <th className="py-3.5 px-4">{dict.admin.colDesc}</th>
+                  <th className="py-3.5 px-4 text-center">{locale === "id" ? "Digunakan di Perjalanan" : "Used in Trips"}</th>
+                  <th className="py-3.5 px-4 text-center">{dict.admin.colActiveStatus}</th>
+                  <th className="py-3.5 px-4 text-right">{dict.admin.colAction}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFEAE2]">
@@ -419,13 +431,13 @@ export default function AdminMasterDataPage() {
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-slate-400">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#0D7A5F] mb-2" />
-                      Memuat master kategori budget...
+                      {dict.admin.loadingMasterData}
                     </td>
                   </tr>
                 ) : budgetCategories.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-slate-400">
-                      Belum ada data kategori budget master.
+                      {locale === "id" ? "Belum ada data kategori budget master." : "No master budget categories yet."}
                     </td>
                   </tr>
                 ) : (
@@ -442,17 +454,17 @@ export default function AdminMasterDataPage() {
                       </td>
                       <td className="py-3 px-4 text-center">
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-700">
-                          {cat.usage_count} perjalanan
+                          {cat.usage_count} {locale === "id" ? "perjalanan" : "trips"}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
                         {cat.is_active ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700">
-                            <CheckCircle2 className="w-3 h-3" /> Aktif
+                            <CheckCircle2 className="w-3 h-3" /> {dict.admin.activeBadge}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-500">
-                            <XCircle className="w-3 h-3" /> Nonaktif
+                            <XCircle className="w-3 h-3" /> {dict.admin.inactiveBadge}
                           </span>
                         )}
                       </td>
@@ -460,15 +472,15 @@ export default function AdminMasterDataPage() {
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => handleOpenEditBudget(cat)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#0D7A5F] hover:bg-emerald-50 transition"
-                            title="Edit Kategori"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#0D7A5F] hover:bg-emerald-50 transition cursor-pointer"
+                            title={dict.common.edit}
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleDeleteBudget(cat)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition"
-                            title={cat.usage_count > 0 ? "Nonaktifkan Kategori" : "Hapus Kategori"}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                            title={cat.usage_count > 0 ? (locale === "id" ? "Nonaktifkan Kategori" : "Deactivate Category") : (locale === "id" ? "Hapus Kategori" : "Delete Category")}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -490,12 +502,12 @@ export default function AdminMasterDataPage() {
             <table className="w-full text-left text-xs md:text-sm">
               <thead className="bg-[#FAF8F5] border-b border-[#EFEAE2] text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 <tr>
-                  <th className="py-3.5 px-4 w-12 text-center">Urutan</th>
-                  <th className="py-3.5 px-4">Nama Transportasi</th>
-                  <th className="py-3.5 px-4">Kode Ikon</th>
-                  <th className="py-3.5 px-4 text-center">Digunakan di Perjalanan</th>
-                  <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4 text-right">Aksi</th>
+                  <th className="py-3.5 px-4 w-12 text-center">{dict.admin.colOrder}</th>
+                  <th className="py-3.5 px-4">{dict.admin.colName}</th>
+                  <th className="py-3.5 px-4">{dict.admin.itemIcon}</th>
+                  <th className="py-3.5 px-4 text-center">{locale === "id" ? "Digunakan di Perjalanan" : "Used in Trips"}</th>
+                  <th className="py-3.5 px-4 text-center">{dict.admin.colActiveStatus}</th>
+                  <th className="py-3.5 px-4 text-right">{dict.admin.colAction}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFEAE2]">
@@ -503,13 +515,13 @@ export default function AdminMasterDataPage() {
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-slate-400">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#0D7A5F] mb-2" />
-                      Memuat jenis transportasi master...
+                      {dict.admin.loadingMasterData}
                     </td>
                   </tr>
                 ) : transportTypes.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-slate-400">
-                      Belum ada data jenis transportasi master.
+                      {locale === "id" ? "Belum ada data jenis transportasi master." : "No master transportation modes yet."}
                     </td>
                   </tr>
                 ) : (
@@ -529,17 +541,17 @@ export default function AdminMasterDataPage() {
                       </td>
                       <td className="py-3 px-4 text-center">
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-700">
-                          {t.usage_count} catatan
+                          {t.usage_count} {locale === "id" ? "catatan" : "records"}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
                         {t.is_active ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700">
-                            <CheckCircle2 className="w-3 h-3" /> Aktif
+                            <CheckCircle2 className="w-3 h-3" /> {dict.admin.activeBadge}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-500">
-                            <XCircle className="w-3 h-3" /> Nonaktif
+                            <XCircle className="w-3 h-3" /> {dict.admin.inactiveBadge}
                           </span>
                         )}
                       </td>
@@ -547,15 +559,15 @@ export default function AdminMasterDataPage() {
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => handleOpenEditTransport(t)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#0D7A5F] hover:bg-emerald-50 transition"
-                            title="Edit"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#0D7A5F] hover:bg-emerald-50 transition cursor-pointer"
+                            title={dict.common.edit}
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleDeleteTransport(t)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition"
-                            title={t.usage_count > 0 ? "Nonaktifkan" : "Hapus"}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                            title={t.usage_count > 0 ? (locale === "id" ? "Nonaktifkan" : "Deactivate") : (locale === "id" ? "Hapus" : "Delete")}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -585,14 +597,14 @@ export default function AdminMasterDataPage() {
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-extrabold text-slate-900 text-base">
-                {editingBudget ? "Edit Kategori Budget Master" : "Tambah Kategori Budget Master"}
+                {editingBudget ? dict.admin.editBudgetCategory : dict.admin.addBudgetCategory}
               </h3>
               <button
                 onClick={() => {
                   setShowAddBudgetModal(false);
                   setEditingBudget(null);
                 }}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg"
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -601,27 +613,27 @@ export default function AdminMasterDataPage() {
             <form onSubmit={handleSaveBudget} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Nama Kategori <span className="text-rose-500">*</span>
+                  {dict.admin.itemName} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={budgetName}
                   onChange={(e) => setBudgetName(e.target.value)}
-                  placeholder="Contoh: Akomodasi, Makanan, dsb"
+                  placeholder={locale === "id" ? "Contoh: Akomodasi, Makanan, dsb" : "e.g. Accommodation, Food, etc"}
                   className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#EFEAE2] bg-[#FAF8F5] focus:outline-none focus:border-[#0D7A5F] focus:bg-white transition"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Deskripsi / Catatan Peruntukan
+                  {dict.admin.itemDesc}
                 </label>
                 <textarea
                   value={budgetDesc}
                   onChange={(e) => setBudgetDesc(e.target.value)}
                   rows={3}
-                  placeholder="Deskripsi singkat jenis pengeluaran pada kategori ini"
+                  placeholder={locale === "id" ? "Deskripsi singkat jenis pengeluaran pada kategori ini" : "Brief description of expenses for this category"}
                   className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#EFEAE2] bg-[#FAF8F5] focus:outline-none focus:border-[#0D7A5F] focus:bg-white transition"
                 />
               </div>
@@ -629,7 +641,7 @@ export default function AdminMasterDataPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Urutan Tampil
+                    {dict.admin.itemOrder}
                   </label>
                   <input
                     type="number"
@@ -642,15 +654,15 @@ export default function AdminMasterDataPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Status Aktif
+                    {dict.admin.isActive}
                   </label>
                   <select
                     value={budgetActive ? "true" : "false"}
                     onChange={(e) => setBudgetActive(e.target.value === "true")}
                     className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#EFEAE2] bg-[#FAF8F5] focus:outline-none focus:border-[#0D7A5F] transition"
                   >
-                    <option value="true">Aktif</option>
-                    <option value="false">Nonaktif</option>
+                    <option value="true">{dict.admin.activeBadge}</option>
+                    <option value="false">{dict.admin.inactiveBadge}</option>
                   </select>
                 </div>
               </div>
@@ -662,17 +674,17 @@ export default function AdminMasterDataPage() {
                     setShowAddBudgetModal(false);
                     setEditingBudget(null);
                   }}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                 >
-                  Batal
+                  {dict.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={submittingBudget}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0D7A5F] text-white rounded-xl text-xs font-semibold hover:bg-[#0A5C47] transition disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0D7A5F] text-white rounded-xl text-xs font-semibold hover:bg-[#0A5C47] transition disabled:opacity-50 cursor-pointer"
                 >
                   {submittingBudget && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Simpan Kategori
+                  {dict.common.save}
                 </button>
               </div>
             </form>
@@ -695,14 +707,14 @@ export default function AdminMasterDataPage() {
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-extrabold text-slate-900 text-base">
-                {editingTransport ? "Edit Jenis Transportasi Master" : "Tambah Jenis Transportasi Master"}
+                {editingTransport ? dict.admin.editTransportType : dict.admin.addTransportType}
               </h3>
               <button
                 onClick={() => {
                   setShowAddTransportModal(false);
                   setEditingTransport(null);
                 }}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg"
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -711,41 +723,41 @@ export default function AdminMasterDataPage() {
             <form onSubmit={handleSaveTransport} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Nama Jenis Transportasi <span className="text-rose-500">*</span>
+                  {dict.admin.itemName} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={transportName}
                   onChange={(e) => setTransportName(e.target.value)}
-                  placeholder="Contoh: Pesawat, Kereta Api, dsb"
+                  placeholder={locale === "id" ? "Contoh: Pesawat, Kereta Api, dsb" : "e.g. Flight, Train, etc"}
                   className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#EFEAE2] bg-[#FAF8F5] focus:outline-none focus:border-[#0D7A5F] focus:bg-white transition"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Ikon (Lucide icon name)
+                  {dict.admin.itemIcon}
                 </label>
                 <select
                   value={transportIcon}
                   onChange={(e) => setTransportIcon(e.target.value)}
                   className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#EFEAE2] bg-[#FAF8F5] focus:outline-none focus:border-[#0D7A5F] transition"
                 >
-                  <option value="Plane">Pesawat (Plane)</option>
-                  <option value="Train">Kereta Api (Train)</option>
-                  <option value="Bus">Bus (Bus)</option>
-                  <option value="Ship">Kapal Laut (Ship)</option>
-                  <option value="Car">Mobil (Car)</option>
-                  <option value="Bike">Motor / Sepeda (Bike)</option>
-                  <option value="MoreHorizontal">Lainnya (MoreHorizontal)</option>
+                  <option value="Plane">{locale === "id" ? "Pesawat (Plane)" : "Flight (Plane)"}</option>
+                  <option value="Train">{locale === "id" ? "Kereta Api (Train)" : "Train (Train)"}</option>
+                  <option value="Bus">Bus</option>
+                  <option value="Ship">{locale === "id" ? "Kapal Laut (Ship)" : "Ferry / Ship"}</option>
+                  <option value="Car">{locale === "id" ? "Mobil (Car)" : "Car"}</option>
+                  <option value="Bike">{locale === "id" ? "Motor / Sepeda (Bike)" : "Motorcycle / Bike"}</option>
+                  <option value="MoreHorizontal">{locale === "id" ? "Lainnya (MoreHorizontal)" : "Other (MoreHorizontal)"}</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Urutan Tampil
+                    {dict.admin.itemOrder}
                   </label>
                   <input
                     type="number"
@@ -758,15 +770,15 @@ export default function AdminMasterDataPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Status Aktif
+                    {dict.admin.isActive}
                   </label>
                   <select
                     value={transportActive ? "true" : "false"}
                     onChange={(e) => setTransportActive(e.target.value === "true")}
                     className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#EFEAE2] bg-[#FAF8F5] focus:outline-none focus:border-[#0D7A5F] transition"
                   >
-                    <option value="true">Aktif</option>
-                    <option value="false">Nonaktif</option>
+                    <option value="true">{dict.admin.activeBadge}</option>
+                    <option value="false">{dict.admin.inactiveBadge}</option>
                   </select>
                 </div>
               </div>
@@ -778,17 +790,17 @@ export default function AdminMasterDataPage() {
                     setShowAddTransportModal(false);
                     setEditingTransport(null);
                   }}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                 >
-                  Batal
+                  {dict.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={submittingTransport}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0D7A5F] text-white rounded-xl text-xs font-semibold hover:bg-[#0A5C47] transition disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0D7A5F] text-white rounded-xl text-xs font-semibold hover:bg-[#0A5C47] transition disabled:opacity-50 cursor-pointer"
                 >
                   {submittingTransport && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Simpan Transportasi
+                  {dict.common.save}
                 </button>
               </div>
             </form>

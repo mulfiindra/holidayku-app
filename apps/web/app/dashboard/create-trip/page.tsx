@@ -78,29 +78,32 @@ export default function CreateTripPage() {
   }, []);
 
   const validateForm = () => {
-    const errors: typeof fieldErrors = {};
+    const errors: {
+      tripName?: string;
+      destination?: string;
+      dates?: string;
+      description?: string;
+    } = {};
 
     if (!tripName.trim()) {
-      errors.tripName = "Nama perjalanan wajib diisi.";
-    } else if (tripName.trim().length < 2 || tripName.trim().length > 100) {
-      errors.tripName = "Nama perjalanan harus memiliki panjang 2 hingga 100 karakter.";
+      errors.tripName = "Nama perjalanan tidak boleh kosong.";
+    } else if (tripName.trim().length > 150) {
+      errors.tripName = "Nama perjalanan maksimal 150 karakter.";
     }
 
     if (!destination.trim()) {
-      errors.destination = "Destinasi utama wajib diisi.";
-    } else if (destination.trim().length < 2 || destination.trim().length > 100) {
-      errors.destination = "Destinasi utama harus memiliki panjang 2 hingga 100 karakter.";
+      errors.destination = "Destinasi perjalanan tidak boleh kosong.";
     }
 
-    if (!startDate || !endDate) {
-      errors.dates = "Tanggal mulai dan tanggal selesai wajib ditentukan.";
+    if (!startDate) {
+      errors.dates = "Tanggal mulai wajib diisi.";
+    } else if (!endDate) {
+      errors.dates = "Tanggal selesai wajib diisi.";
     } else {
-      const s = new Date(startDate);
-      const e = new Date(endDate);
-      if (isNaN(s.getTime()) || isNaN(e.getTime())) {
-        errors.dates = "Format tanggal tidak valid.";
-      } else if (endDate < startDate) {
-        errors.dates = "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.";
+      const start = new Date(startDate);
+      const end = new Date(endDate);
+      if (end < start) {
+        errors.dates = "Tanggal selesai tidak boleh sebelum tanggal mulai.";
       }
     }
 
@@ -156,7 +159,6 @@ export default function CreateTripPage() {
 
       const createdMemberCount = data.data?.members?.length || 0;
 
-      // Show floating toast with auto-dismiss
       showToast({
         type: "success",
         title: "Perjalanan Berhasil Dibuat!",
@@ -167,7 +169,6 @@ export default function CreateTripPage() {
         duration: 4500,
       });
 
-      // Clear form inputs so returning to the page is fresh and ready
       setTripName("");
       setDestination("");
       setTripType("solo");
@@ -178,7 +179,6 @@ export default function CreateTripPage() {
       setFieldErrors({});
       setIsSubmitting(false);
 
-      // Seamlessly redirect to manage trips page where toast continues floating
       router.push("/dashboard/manage-trips");
       router.refresh();
     } catch (err) {
@@ -198,40 +198,40 @@ export default function CreateTripPage() {
       {/* Back button */}
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-2 text-xs font-medium text-[#6B7280] hover:text-[#F97316] transition-colors"
+        className="inline-flex items-center gap-2 text-xs font-medium text-[#6B7280] dark:text-gray-400 hover:text-[#F97316] dark:hover:text-[#F97316] transition-colors"
       >
         <ArrowLeft size={14} />
         <span>Kembali ke Dashboard</span>
       </Link>
 
       {/* Header section */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[#E5E7EB]">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[#E5E7EB] dark:border-gray-800">
         <div>
-          <h2 className="text-xl font-bold text-[#1F2937] flex items-center gap-2.5">
-            <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
+          <h2 className="text-xl font-bold text-[#1F2937] dark:text-white flex items-center gap-2.5">
+            <span className="p-1.5 rounded-lg bg-orange-100 dark:bg-orange-950/60 text-[#EA580C] dark:text-orange-400">
               <PlusCircle size={20} />
             </span>
             Create Your Trip
           </h2>
-          <p className="text-xs sm:text-sm text-[#6B7280] mt-1">
+          <p className="text-xs sm:text-sm text-[#6B7280] dark:text-gray-400 mt-1">
             Mulai rencanakan destinasi liburan baru dan tentukan jadwal keberangkatan.
           </p>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-center">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 self-start sm:self-center">
           <Sparkles size={14} />
           Fitur Aktif
         </span>
       </div>
 
       {/* Main Form */}
-      <div className="bg-white rounded-2xl border border-[#E5E7EB] p-6 sm:p-8 shadow-2xs max-w-2xl">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl border border-[#E5E7EB] dark:border-gray-800 p-6 sm:p-8 shadow-2xs max-w-2xl transition-colors">
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Trip Name */}
           <div>
             <label
               htmlFor="tripName"
-              className="block text-xs font-semibold text-[#374151] mb-1.5"
+              className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
             >
               Nama Perjalanan / Trip <span className="text-red-500">*</span>
             </label>
@@ -248,13 +248,15 @@ export default function CreateTripPage() {
                   }
                 }}
                 placeholder="Contoh: Liburan Akhir Tahun di Bali"
-                className={`w-full px-3.5 py-2.5 text-sm bg-white border ${
-                  fieldErrors.tripName ? "border-red-400 focus:border-red-500" : "border-[#E5E7EB] focus:border-[#F97316]"
-                } rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none transition-colors disabled:bg-gray-50 disabled:cursor-not-allowed`}
+                className={`w-full px-3.5 py-2.5 text-sm bg-white dark:bg-gray-800 border ${
+                  fieldErrors.tripName
+                    ? "border-red-400 focus:border-red-500"
+                    : "border-[#E5E7EB] dark:border-gray-700 focus:border-[#F97316]"
+                } rounded-xl text-[#1F2937] dark:text-white placeholder-[#9CA3AF] dark:placeholder-gray-500 focus:outline-none transition-colors disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed`}
               />
             </div>
             {fieldErrors.tripName && (
-              <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400 flex items-center gap-1">
                 <AlertCircle size={12} />
                 <span>{fieldErrors.tripName}</span>
               </p>
@@ -265,7 +267,7 @@ export default function CreateTripPage() {
           <div>
             <label
               htmlFor="destination"
-              className="block text-xs font-semibold text-[#374151] mb-1.5"
+              className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
             >
               Destinasi Utama <span className="text-red-500">*</span>
             </label>
@@ -285,7 +287,7 @@ export default function CreateTripPage() {
               placeholder="Contoh: Bali, Indonesia"
             />
             {fieldErrors.destination && (
-              <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400 flex items-center gap-1">
                 <AlertCircle size={12} />
                 <span>{fieldErrors.destination}</span>
               </p>
@@ -294,7 +296,7 @@ export default function CreateTripPage() {
 
           {/* Trip Type (Solo / Group) */}
           <div>
-            <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+            <label className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5">
               Jenis Perjalanan <span className="text-red-500">*</span>
             </label>
             <div className="grid grid-cols-2 gap-3">
@@ -302,69 +304,77 @@ export default function CreateTripPage() {
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => handleTripTypeChange("solo")}
-                className={`p-3.5 rounded-xl text-center border-2 transition-all flex flex-col items-center gap-1 ${
+                className={`p-3.5 rounded-xl text-center border-2 transition-all flex flex-col items-center gap-1 cursor-pointer ${
                   tripType === "solo"
-                    ? "border-[#F97316] bg-orange-50/60 shadow-xs"
-                    : "border-[#E5E7EB] bg-white hover:border-gray-300"
+                    ? "border-[#F97316] bg-orange-50/60 dark:bg-orange-950/40 shadow-xs"
+                    : "border-[#E5E7EB] dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600"
                 }`}
               >
                 <div
                   className={`p-2 rounded-lg ${
-                    tripType === "solo" ? "bg-orange-100 text-[#EA580C]" : "bg-gray-100 text-gray-500"
+                    tripType === "solo"
+                      ? "bg-orange-100 dark:bg-orange-900/60 text-[#EA580C] dark:text-orange-400"
+                      : "bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
                   }`}
                 >
                   <User size={18} />
                 </div>
                 <span
                   className={`text-xs font-bold ${
-                    tripType === "solo" ? "text-orange-950" : "text-[#374151]"
+                    tripType === "solo"
+                      ? "text-orange-950 dark:text-orange-300"
+                      : "text-[#374151] dark:text-gray-200"
                   }`}
                 >
                   Solo Trip
                 </span>
-                <span className="text-[11px] text-[#6B7280]">Perjalanan mandiri</span>
+                <span className="text-[11px] text-[#6B7280] dark:text-gray-400">Perjalanan mandiri</span>
               </button>
 
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => handleTripTypeChange("group")}
-                className={`p-3.5 rounded-xl text-center border-2 transition-all flex flex-col items-center gap-1 ${
+                className={`p-3.5 rounded-xl text-center border-2 transition-all flex flex-col items-center gap-1 cursor-pointer ${
                   tripType === "group"
-                    ? "border-[#F97316] bg-orange-50/60 shadow-xs"
-                    : "border-[#E5E7EB] bg-white hover:border-gray-300"
+                    ? "border-[#F97316] bg-orange-50/60 dark:bg-orange-950/40 shadow-xs"
+                    : "border-[#E5E7EB] dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600"
                 }`}
               >
                 <div
                   className={`p-2 rounded-lg ${
-                    tripType === "group" ? "bg-orange-100 text-[#EA580C]" : "bg-gray-100 text-gray-500"
+                    tripType === "group"
+                      ? "bg-orange-100 dark:bg-orange-900/60 text-[#EA580C] dark:text-orange-400"
+                      : "bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
                   }`}
                 >
                   <Users size={18} />
                 </div>
                 <span
                   className={`text-xs font-bold ${
-                    tripType === "group" ? "text-orange-950" : "text-[#374151]"
+                    tripType === "group"
+                      ? "text-orange-950 dark:text-orange-300"
+                      : "text-[#374151] dark:text-gray-200"
                   }`}
                 >
                   Group Trip
                 </span>
-                <span className="text-[11px] text-[#6B7280]">Bersama teman / keluarga</span>
+                <span className="text-[11px] text-[#6B7280] dark:text-gray-400">Bersama teman / keluarga</span>
               </button>
             </div>
           </div>
 
           {/* Member Assignment Section (Only visible for Group Trip) */}
           {tripType === "group" && (
-            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 space-y-3 transition-all animate-in fade-in duration-200">
+            <div className="rounded-xl border border-[#E5E7EB] dark:border-gray-800 bg-white dark:bg-gray-850 p-4 space-y-3 transition-all animate-in fade-in duration-200">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <label className="text-xs font-semibold text-[#374151] flex items-center gap-1.5">
+                  <label className="text-xs font-semibold text-[#374151] dark:text-gray-300 flex items-center gap-1.5">
                     <Users size={15} className="text-[#F97316]" />
                     <span>Daftar Anggota Perjalanan</span>
                     <span className="text-[11px] font-normal text-[#9CA3AF]">(Opsional)</span>
                   </label>
-                  <p className="text-[11px] text-[#6B7280] mt-0.5">
+                  <p className="text-[11px] text-[#6B7280] dark:text-gray-400 mt-0.5">
                     Setiap anggota akan mendapatkan kode akses personal unik (MEM-XXXXXX) untuk melihat trip dan checklist mereka.
                   </p>
                 </div>
@@ -372,7 +382,7 @@ export default function CreateTripPage() {
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleAddMember}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F97316] bg-orange-50 hover:bg-orange-100 border border-orange-200/80 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F97316] bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-100 dark:hover:bg-orange-900/60 border border-orange-200/80 dark:border-orange-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Plus size={13} />
                   <span>Tambah Anggota</span>
@@ -380,12 +390,12 @@ export default function CreateTripPage() {
               </div>
 
               {members.length === 0 ? (
-                <div className="text-center py-4 px-3 border border-dashed border-[#E5E7EB] rounded-lg text-xs text-[#6B7280] bg-[#FAFAFA]">
+                <div className="text-center py-4 px-3 border border-dashed border-[#E5E7EB] dark:border-gray-700 rounded-lg text-xs text-[#6B7280] dark:text-gray-400 bg-[#FAFAFA] dark:bg-gray-800">
                   Belum ada anggota yang ditambahkan. Klik{" "}
                   <button
                     type="button"
                     onClick={handleAddMember}
-                    className="text-[#F97316] font-semibold hover:underline inline"
+                    className="text-[#F97316] font-semibold hover:underline inline cursor-pointer"
                   >
                     Tambah Anggota
                   </button>{" "}
@@ -404,13 +414,13 @@ export default function CreateTripPage() {
                         value={member}
                         onChange={(e) => handleMemberChange(idx, e.target.value)}
                         placeholder={`Nama anggota ${idx + 1} (contoh: Ujang, Siti)`}
-                        className="flex-1 px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-lg text-[#1F2937] placeholder-[#9CA3AF] focus:border-[#F97316] focus:outline-none transition-colors"
+                        className="flex-1 px-3 py-2 text-xs bg-white dark:bg-gray-800 border border-[#E5E7EB] dark:border-gray-700 rounded-lg text-[#1F2937] dark:text-white placeholder-[#9CA3AF] dark:placeholder-gray-500 focus:border-[#F97316] focus:outline-none transition-colors"
                       />
                       <button
                         type="button"
                         disabled={isSubmitting}
                         onClick={() => handleRemoveMember(idx)}
-                        className="p-2 text-[#9CA3AF] hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                        className="p-2 text-[#9CA3AF] hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors cursor-pointer"
                         title="Hapus baris anggota"
                       >
                         <Trash2 size={14} />
@@ -428,7 +438,7 @@ export default function CreateTripPage() {
               <div>
                 <label
                   htmlFor="startDate"
-                  className="block text-xs font-semibold text-[#374151] mb-1.5"
+                  className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
                 >
                   Tanggal Mulai <span className="text-red-500">*</span>
                 </label>
@@ -444,9 +454,11 @@ export default function CreateTripPage() {
                         setFieldErrors((prev) => ({ ...prev, dates: undefined }));
                       }
                     }}
-                    className={`w-full px-3.5 py-2.5 text-sm bg-white border ${
-                      fieldErrors.dates ? "border-red-400 focus:border-red-500" : "border-[#E5E7EB] focus:border-[#F97316]"
-                    } rounded-xl text-[#1F2937] focus:outline-none transition-colors disabled:bg-gray-50 disabled:cursor-not-allowed`}
+                    className={`w-full px-3.5 py-2.5 text-sm bg-white dark:bg-gray-800 border ${
+                      fieldErrors.dates
+                        ? "border-red-400 focus:border-red-500"
+                        : "border-[#E5E7EB] dark:border-gray-700 focus:border-[#F97316]"
+                    } rounded-xl text-[#1F2937] dark:text-white focus:outline-none transition-colors disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed`}
                   />
                 </div>
               </div>
@@ -454,7 +466,7 @@ export default function CreateTripPage() {
               <div>
                 <label
                   htmlFor="endDate"
-                  className="block text-xs font-semibold text-[#374151] mb-1.5"
+                  className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
                 >
                   Tanggal Selesai <span className="text-red-500">*</span>
                 </label>
@@ -470,20 +482,22 @@ export default function CreateTripPage() {
                         setFieldErrors((prev) => ({ ...prev, dates: undefined }));
                       }
                     }}
-                    className={`w-full px-3.5 py-2.5 text-sm bg-white border ${
-                      fieldErrors.dates ? "border-red-400 focus:border-red-500" : "border-[#E5E7EB] focus:border-[#F97316]"
-                    } rounded-xl text-[#1F2937] focus:outline-none transition-colors disabled:bg-gray-50 disabled:cursor-not-allowed`}
+                    className={`w-full px-3.5 py-2.5 text-sm bg-white dark:bg-gray-800 border ${
+                      fieldErrors.dates
+                        ? "border-red-400 focus:border-red-500"
+                        : "border-[#E5E7EB] dark:border-gray-700 focus:border-[#F97316]"
+                    } rounded-xl text-[#1F2937] dark:text-white focus:outline-none transition-colors disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed`}
                   />
                 </div>
               </div>
             </div>
             {fieldErrors.dates ? (
-              <p className="mt-1.5 text-xs text-red-600 flex items-center gap-1">
+              <p className="mt-1.5 text-xs text-red-600 dark:text-red-400 flex items-center gap-1">
                 <AlertCircle size={12} />
                 <span>{fieldErrors.dates}</span>
               </p>
             ) : (
-              <p className="mt-1.5 text-[11px] text-[#9CA3AF] flex items-center gap-1">
+              <p className="mt-1.5 text-[11px] text-[#9CA3AF] dark:text-gray-500 flex items-center gap-1">
                 <Calendar size={12} />
                 <span>Tanggal perjalanan lampau diperbolehkan untuk arsip liburan.</span>
               </p>
@@ -494,7 +508,7 @@ export default function CreateTripPage() {
           <div>
             <label
               htmlFor="description"
-              className="block text-xs font-semibold text-[#374151] mb-1.5"
+              className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
             >
               Deskripsi Singkat <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
             </label>
@@ -511,21 +525,23 @@ export default function CreateTripPage() {
                   }
                 }}
                 placeholder="Catatan umum atau rencana khusus untuk perjalanan ini..."
-                className={`w-full px-3.5 py-2.5 text-sm bg-white border ${
-                  fieldErrors.description ? "border-red-400 focus:border-red-500" : "border-[#E5E7EB] focus:border-[#F97316]"
-                } rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none transition-colors disabled:bg-gray-50 disabled:cursor-not-allowed`}
+                className={`w-full px-3.5 py-2.5 text-sm bg-white dark:bg-gray-800 border ${
+                  fieldErrors.description
+                    ? "border-red-400 focus:border-red-500"
+                    : "border-[#E5E7EB] dark:border-gray-700 focus:border-[#F97316]"
+                } rounded-xl text-[#1F2937] dark:text-white placeholder-[#9CA3AF] dark:placeholder-gray-500 focus:outline-none transition-colors disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed`}
               />
             </div>
             <div className="flex justify-between items-center mt-1 text-[11px]">
               {fieldErrors.description ? (
-                <span className="text-red-600 flex items-center gap-1">
+                <span className="text-red-600 dark:text-red-400 flex items-center gap-1">
                   <AlertCircle size={12} />
                   {fieldErrors.description}
                 </span>
               ) : (
-                <span className="text-[#9CA3AF]">Maksimal 1000 karakter.</span>
+                <span className="text-[#9CA3AF] dark:text-gray-500">Maksimal 1000 karakter.</span>
               )}
-              <span className="text-[#9CA3AF]">{description.length}/1000</span>
+              <span className="text-[#9CA3AF] dark:text-gray-500">{description.length}/1000</span>
             </div>
           </div>
 
@@ -533,7 +549,7 @@ export default function CreateTripPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full py-3 rounded-xl font-semibold text-sm bg-[#F97316] hover:bg-[#EA580C] text-white transition-all shadow-xs flex items-center justify-center gap-2 disabled:bg-orange-300 disabled:cursor-not-allowed"
+            className="w-full py-3 rounded-xl font-semibold text-sm bg-[#F97316] hover:bg-[#EA580C] text-white transition-all shadow-xs flex items-center justify-center gap-2 disabled:bg-orange-300 disabled:cursor-not-allowed cursor-pointer"
           >
             {isSubmitting ? (
               <>

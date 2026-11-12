@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import type { Locale } from "@/lib/i18n";
+import { useLocale } from "@/context/LocaleContext";
 import Navbar from "@/components/Navbar";
 import HeroSection from "@/components/HeroSection";
 import FeaturesSection from "@/components/FeaturesSection";
@@ -11,7 +10,7 @@ import FinalCTASection from "@/components/FinalCTASection";
 import Footer from "@/components/Footer";
 
 export default function LandingPage() {
-  const [locale, setLocale] = useState<Locale>("id");
+  const { locale, setLocale } = useLocale();
 
   return (
     <>

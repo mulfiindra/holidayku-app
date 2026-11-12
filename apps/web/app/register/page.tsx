@@ -15,8 +15,9 @@ import {
   Loader2,
   CheckCircle2,
 } from "lucide-react";
-
-type Locale = "id" | "en";
+import { useLocale } from "@/context/LocaleContext";
+import { ThemeSwitcher } from "@/components/shared/ThemeSwitcher";
+import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 
 interface FieldErrors {
   name?: string;
@@ -25,65 +26,11 @@ interface FieldErrors {
   confirmPassword?: string;
 }
 
-const t = {
-  id: {
-    back: "Kembali ke Beranda",
-    title: "Daftar Akun Holidayku",
-    subtitle: "Mulai rencanakan dan kelola liburan impianmu sekarang.",
-    nameLabel: "Nama Lengkap",
-    namePlaceholder: "Misal: Budi Pratama",
-    emailLabel: "Alamat Email",
-    emailPlaceholder: "nama@example.com",
-    passwordLabel: "Kata Sandi",
-    passwordPlaceholder: "Minimal 8 karakter",
-    confirmPasswordLabel: "Konfirmasi Kata Sandi",
-    confirmPasswordPlaceholder: "Ulangi kata sandi",
-    showPassword: "Lihat kata sandi",
-    hidePassword: "Tutup kata sandi",
-    registerButton: "Daftar Sekarang",
-    registering: "Mendaftarkan akun...",
-    hasAccount: "Sudah punya akun?",
-    loginLink: "Masuk",
-    errorRequired: "Field ini wajib diisi.",
-    errorNameLength: "Nama lengkap harus memiliki panjang 2 hingga 100 karakter.",
-    errorEmailInvalid: "Format alamat email tidak valid.",
-    errorPasswordLength: "Kata sandi minimal 8 karakter.",
-    errorPasswordMismatch: "Konfirmasi kata sandi tidak cocok.",
-    successMsg: "Registrasi berhasil! Silakan login dengan akun yang telah dibuat.",
-    redirecting: "Mengalihkan ke halaman login...",
-  },
-  en: {
-    back: "Back to Home",
-    title: "Create a Holidayku Account",
-    subtitle: "Start planning and organizing your dream holidays today.",
-    nameLabel: "Full Name",
-    namePlaceholder: "e.g. John Doe",
-    emailLabel: "Email Address",
-    emailPlaceholder: "name@example.com",
-    passwordLabel: "Password",
-    passwordPlaceholder: "Minimum 8 characters",
-    confirmPasswordLabel: "Confirm Password",
-    confirmPasswordPlaceholder: "Re-enter your password",
-    showPassword: "Show password",
-    hidePassword: "Hide password",
-    registerButton: "Create Account",
-    registering: "Creating account...",
-    hasAccount: "Already have an account?",
-    loginLink: "Sign In",
-    errorRequired: "This field is required.",
-    errorNameLength: "Full name must be between 2 and 100 characters.",
-    errorEmailInvalid: "Please enter a valid email address.",
-    errorPasswordLength: "Password must be at least 8 characters long.",
-    errorPasswordMismatch: "Passwords do not match.",
-    successMsg: "Registration successful! Please sign in with your new account.",
-    redirecting: "Redirecting to sign in page...",
-  },
-};
-
 function RegisterForm() {
   const router = useRouter();
+  const { locale, dict } = useLocale();
+  const strings = dict.auth;
 
-  const [locale, setLocale] = useState<Locale>("id");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -95,8 +42,6 @@ function RegisterForm() {
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-
-  const strings = t[locale];
 
   // Clean any search query in URL on mount
   useEffect(() => {
@@ -204,53 +149,32 @@ function RegisterForm() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFBF8] flex flex-col justify-between px-4 py-8">
+    <div className="min-h-screen bg-[#FFFBF8] dark:bg-gray-950 flex flex-col justify-between px-4 py-8 transition-colors duration-200">
       {/* Top Header */}
       <div className="max-w-md w-full mx-auto flex items-center justify-between">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-[#6B7280] hover:text-[#F97316] transition-colors"
+          className="inline-flex items-center gap-2 text-sm font-medium text-[#6B7280] dark:text-gray-400 hover:text-[#F97316] dark:hover:text-[#F97316] transition-colors"
         >
           <ArrowLeft size={16} />
           {strings.back}
         </Link>
 
-        {/* Language selector */}
-        <div className="flex items-center gap-1 text-xs font-medium bg-white px-2.5 py-1 rounded-full border border-[#E5E7EB] shadow-xs">
-          <button
-            type="button"
-            onClick={() => setLocale("id")}
-            className={`px-1.5 py-0.5 rounded transition-colors ${
-              locale === "id"
-                ? "text-[#F97316] font-bold"
-                : "text-[#6B7280] hover:text-[#1F2937]"
-            }`}
-          >
-            ID
-          </button>
-          <span className="text-[#E5E7EB]">|</span>
-          <button
-            type="button"
-            onClick={() => setLocale("en")}
-            className={`px-1.5 py-0.5 rounded transition-colors ${
-              locale === "en"
-                ? "text-[#F97316] font-bold"
-                : "text-[#6B7280] hover:text-[#1F2937]"
-            }`}
-          >
-            EN
-          </button>
+        {/* Global Controls */}
+        <div className="flex items-center gap-2">
+          <LanguageSwitcher />
+          <ThemeSwitcher />
         </div>
       </div>
 
       {/* Main Register Card */}
-      <div className="max-w-md w-full mx-auto my-auto">
-        <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-6 sm:p-8">
+      <div className="max-w-md w-full mx-auto my-auto py-6">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-[#E5E7EB] dark:border-gray-800 shadow-sm p-6 sm:p-8 transition-colors">
           {/* Logo & Heading */}
           <div className="text-center mb-6">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 font-bold text-2xl text-[#1F2937] mb-3"
+              className="inline-flex items-center gap-2 font-bold text-2xl text-[#1F2937] dark:text-white mb-3"
             >
               <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-[#F97316] text-white shadow-xs">
                 <MapPin size={18} />
@@ -259,8 +183,8 @@ function RegisterForm() {
                 Holiday<span className="text-[#F97316]">ku</span>
               </span>
             </Link>
-            <h1 className="text-xl font-bold text-[#1F2937]">{strings.title}</h1>
-            <p className="text-xs sm:text-sm text-[#6B7280] mt-1">
+            <h1 className="text-xl font-bold text-[#1F2937] dark:text-white">{strings.title}</h1>
+            <p className="text-xs sm:text-sm text-[#6B7280] dark:text-gray-400 mt-1">
               {strings.subtitle}
             </p>
           </div>
@@ -269,9 +193,9 @@ function RegisterForm() {
           {generalError && (
             <div
               role="alert"
-              className="mb-5 flex items-start gap-2.5 p-3.5 bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm rounded-xl"
+              className="mb-5 flex items-start gap-2.5 p-3.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs sm:text-sm rounded-xl"
             >
-              <AlertCircle size={18} className="shrink-0 mt-0.5 text-red-500" />
+              <AlertCircle size={18} className="shrink-0 mt-0.5 text-red-500 dark:text-red-400" />
               <span>{generalError}</span>
             </div>
           )}
@@ -280,13 +204,13 @@ function RegisterForm() {
           {success && (
             <div
               role="status"
-              className="mb-5 flex flex-col gap-1 p-3.5 bg-green-50 border border-green-200 text-green-800 text-xs sm:text-sm rounded-xl"
+              className="mb-5 flex flex-col gap-1 p-3.5 bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800 text-green-800 dark:text-green-300 text-xs sm:text-sm rounded-xl"
             >
               <div className="flex items-center gap-2 font-semibold">
-                <CheckCircle2 size={18} className="shrink-0 text-green-600" />
+                <CheckCircle2 size={18} className="shrink-0 text-green-600 dark:text-green-400" />
                 <span>{strings.successMsg}</span>
               </div>
-              <p className="text-[11px] text-green-700 pl-6.5">
+              <p className="text-[11px] text-green-700 dark:text-green-400 pl-6.5">
                 {strings.redirecting}
               </p>
             </div>
@@ -298,12 +222,12 @@ function RegisterForm() {
             <div>
               <label
                 htmlFor="register-name"
-                className="block text-xs font-semibold text-[#374151] mb-1.5"
+                className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
               >
                 {strings.nameLabel} <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF]">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF] dark:text-gray-500">
                   <User size={16} />
                 </div>
                 <input
@@ -321,15 +245,15 @@ function RegisterForm() {
                   }}
                   placeholder={strings.namePlaceholder}
                   disabled={loading || success}
-                  className={`w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border rounded-xl text-[#1F2937] placeholder-[#9CA3AF] transition-all focus:outline-none focus:ring-2 disabled:bg-gray-50 disabled:cursor-not-allowed ${
+                  className={`w-full pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-gray-800 border rounded-xl text-[#1F2937] dark:text-white placeholder-[#9CA3AF] dark:placeholder-gray-500 transition-all focus:outline-none focus:ring-2 disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed ${
                     fieldErrors.name
-                      ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
-                      : "border-[#D1D5DB] focus:border-[#F97316] focus:ring-[#F97316]/20"
+                      ? "border-red-300 dark:border-red-800 focus:border-red-500 focus:ring-red-500/20"
+                      : "border-[#D1D5DB] dark:border-gray-700 focus:border-[#F97316] focus:ring-[#F97316]/20"
                   }`}
                 />
               </div>
               {fieldErrors.name && (
-                <p className="mt-1 text-xs text-red-600">{fieldErrors.name}</p>
+                <p className="mt-1 text-xs text-red-600 dark:text-red-400">{fieldErrors.name}</p>
               )}
             </div>
 
@@ -337,12 +261,12 @@ function RegisterForm() {
             <div>
               <label
                 htmlFor="register-email"
-                className="block text-xs font-semibold text-[#374151] mb-1.5"
+                className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
               >
                 {strings.emailLabel} <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF]">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF] dark:text-gray-500">
                   <Mail size={16} />
                 </div>
                 <input
@@ -360,15 +284,15 @@ function RegisterForm() {
                   }}
                   placeholder={strings.emailPlaceholder}
                   disabled={loading || success}
-                  className={`w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border rounded-xl text-[#1F2937] placeholder-[#9CA3AF] transition-all focus:outline-none focus:ring-2 disabled:bg-gray-50 disabled:cursor-not-allowed ${
+                  className={`w-full pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-gray-800 border rounded-xl text-[#1F2937] dark:text-white placeholder-[#9CA3AF] dark:placeholder-gray-500 transition-all focus:outline-none focus:ring-2 disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed ${
                     fieldErrors.email
-                      ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
-                      : "border-[#D1D5DB] focus:border-[#F97316] focus:ring-[#F97316]/20"
+                      ? "border-red-300 dark:border-red-800 focus:border-red-500 focus:ring-red-500/20"
+                      : "border-[#D1D5DB] dark:border-gray-700 focus:border-[#F97316] focus:ring-[#F97316]/20"
                   }`}
                 />
               </div>
               {fieldErrors.email && (
-                <p className="mt-1 text-xs text-red-600">{fieldErrors.email}</p>
+                <p className="mt-1 text-xs text-red-600 dark:text-red-400">{fieldErrors.email}</p>
               )}
             </div>
 
@@ -376,12 +300,12 @@ function RegisterForm() {
             <div>
               <label
                 htmlFor="register-password"
-                className="block text-xs font-semibold text-[#374151] mb-1.5"
+                className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
               >
                 {strings.passwordLabel} <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF]">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF] dark:text-gray-500">
                   <Lock size={16} />
                 </div>
                 <input
@@ -399,23 +323,23 @@ function RegisterForm() {
                   }}
                   placeholder={strings.passwordPlaceholder}
                   disabled={loading || success}
-                  className={`w-full pl-10 pr-11 py-2.5 text-sm bg-white border rounded-xl text-[#1F2937] placeholder-[#9CA3AF] transition-all focus:outline-none focus:ring-2 disabled:bg-gray-50 disabled:cursor-not-allowed ${
+                  className={`w-full pl-10 pr-11 py-2.5 text-sm bg-white dark:bg-gray-800 border rounded-xl text-[#1F2937] dark:text-white placeholder-[#9CA3AF] dark:placeholder-gray-500 transition-all focus:outline-none focus:ring-2 disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed ${
                     fieldErrors.password
-                      ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
-                      : "border-[#D1D5DB] focus:border-[#F97316] focus:ring-[#F97316]/20"
+                      ? "border-red-300 dark:border-red-800 focus:border-red-500 focus:ring-red-500/20"
+                      : "border-[#D1D5DB] dark:border-gray-700 focus:border-[#F97316] focus:ring-[#F97316]/20"
                   }`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? strings.hidePassword : strings.showPassword}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#9CA3AF] hover:text-[#4B5563] transition-colors focus:outline-none"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#9CA3AF] dark:text-gray-400 hover:text-[#4B5563] dark:hover:text-gray-200 transition-colors focus:outline-none cursor-pointer"
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
               {fieldErrors.password && (
-                <p className="mt-1 text-xs text-red-600">{fieldErrors.password}</p>
+                <p className="mt-1 text-xs text-red-600 dark:text-red-400">{fieldErrors.password}</p>
               )}
             </div>
 
@@ -423,12 +347,12 @@ function RegisterForm() {
             <div>
               <label
                 htmlFor="register-confirm-password"
-                className="block text-xs font-semibold text-[#374151] mb-1.5"
+                className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
               >
                 {strings.confirmPasswordLabel} <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF]">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF] dark:text-gray-500">
                   <Lock size={16} />
                 </div>
                 <input
@@ -449,10 +373,10 @@ function RegisterForm() {
                   }}
                   placeholder={strings.confirmPasswordPlaceholder}
                   disabled={loading || success}
-                  className={`w-full pl-10 pr-11 py-2.5 text-sm bg-white border rounded-xl text-[#1F2937] placeholder-[#9CA3AF] transition-all focus:outline-none focus:ring-2 disabled:bg-gray-50 disabled:cursor-not-allowed ${
+                  className={`w-full pl-10 pr-11 py-2.5 text-sm bg-white dark:bg-gray-800 border rounded-xl text-[#1F2937] dark:text-white placeholder-[#9CA3AF] dark:placeholder-gray-500 transition-all focus:outline-none focus:ring-2 disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed ${
                     fieldErrors.confirmPassword
-                      ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
-                      : "border-[#D1D5DB] focus:border-[#F97316] focus:ring-[#F97316]/20"
+                      ? "border-red-300 dark:border-red-800 focus:border-red-500 focus:ring-red-500/20"
+                      : "border-[#D1D5DB] dark:border-gray-700 focus:border-[#F97316] focus:ring-[#F97316]/20"
                   }`}
                 />
                 <button
@@ -463,13 +387,13 @@ function RegisterForm() {
                       ? strings.hidePassword
                       : strings.showPassword
                   }
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#9CA3AF] hover:text-[#4B5563] transition-colors focus:outline-none"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#9CA3AF] dark:text-gray-400 hover:text-[#4B5563] dark:hover:text-gray-200 transition-colors focus:outline-none cursor-pointer"
                 >
                   {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
               {fieldErrors.confirmPassword && (
-                <p className="mt-1 text-xs text-red-600">
+                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
                   {fieldErrors.confirmPassword}
                 </p>
               )}
@@ -493,8 +417,8 @@ function RegisterForm() {
           </form>
 
           {/* Link to Login */}
-          <div className="mt-6 pt-5 border-t border-[#E5E7EB] text-center">
-            <p className="text-xs sm:text-sm text-[#6B7280]">
+          <div className="mt-6 pt-5 border-t border-[#E5E7EB] dark:border-gray-800 text-center">
+            <p className="text-xs sm:text-sm text-[#6B7280] dark:text-gray-400">
               {strings.hasAccount}{" "}
               <Link
                 href="/login"
@@ -507,8 +431,8 @@ function RegisterForm() {
         </div>
 
         {/* Footer info */}
-        <p className="text-center text-xs text-[#9CA3AF] mt-6">
-          © 2026 Holidayku. All rights reserved.
+        <p className="text-center text-xs text-[#9CA3AF] dark:text-gray-500 mt-6">
+          © {new Date().getFullYear()} Holidayku. All rights reserved.
         </p>
       </div>
 
@@ -521,7 +445,7 @@ export default function RegisterPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FFFBF8] flex items-center justify-center">
+        <div className="min-h-screen bg-[#FFFBF8] dark:bg-gray-950 flex items-center justify-center">
           <Loader2 className="animate-spin text-[#F97316]" size={32} />
         </div>
       }

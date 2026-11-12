@@ -477,10 +477,10 @@ export default function ChecklistPage() {
       {selectedTrip && (
         <div className="space-y-6">
           {/* ── MASTER INFORMATION BANNER ─────────────────────────────────── */}
-          <div className="bg-linear-to-r from-orange-50/70 via-white to-amber-50/50 rounded-2xl border border-orange-200/80 p-5 shadow-2xs">
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-start gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-orange-100/80 text-[#EA580C] flex items-center justify-center shrink-0 border border-orange-200">
+                <div className="w-10 h-10 rounded-xl bg-white text-[#EA580C] flex items-center justify-center shrink-0 border border-orange-200">
                   <ShieldCheck size={20} />
                 </div>
                 <div>
