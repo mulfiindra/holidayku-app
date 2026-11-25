@@ -242,7 +242,7 @@ export default function AdminShell({ user, children }: AdminShellProps) {
 
             {/* Mobile Switchers */}
             <div className="py-3 border-b border-slate-100 dark:border-gray-800 flex items-center justify-between">
-              <LanguageSwitcher />
+              <LanguageSwitcher align="left" />
               <ThemeSwitcher />
             </div>
 
@@ -347,51 +347,43 @@ export default function AdminShell({ user, children }: AdminShellProps) {
                   role="menu"
                   className="absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-[#EFEAE2] dark:border-gray-700 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
                 >
-                  {/* User Profile Summary Header */}
-                  <div className="px-4 py-3 border-b border-slate-100 dark:border-gray-700 flex items-center gap-3">
-                    {user.avatarUrl ? (
-                      <img
-                        src={user.avatarUrl}
-                        alt={user.name || "Foto Profil"}
-                        className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#0D7A5F]/30"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 rounded-full bg-[#E8F5F1] dark:bg-emerald-950/60 text-[#0D7A5F] dark:text-emerald-300 font-bold text-sm flex items-center justify-center shrink-0 border border-[#0D7A5F]/20 dark:border-emerald-800">
-                        {user.name ? user.name.charAt(0).toUpperCase() : "A"}
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {user.name || (locale === "id" ? "Admin Aplikasi" : "App Admin")}
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-gray-400 truncate">
-                        {user.email}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Dropdown Navigation Actions */}
-                  <div className="p-1.5 space-y-0.5">
+                  {/* Clickable User Profile Header -> Profile Settings */}
+                  <div className="px-1.5 pb-1.5 border-b border-slate-100 dark:border-gray-700">
                     <Link
                       href="/admin/profile"
                       onClick={() => setUserDropdownOpen(false)}
                       role="menuitem"
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-slate-700 dark:text-gray-200 hover:bg-[#E8F5F1] dark:hover:bg-emerald-950/40 hover:text-[#0D7A5F] dark:hover:text-emerald-300 transition-colors group"
+                      title={locale === "id" ? "Buka Pengaturan Profil" : "Open Profile Settings"}
+                      className="flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-[#E8F5F1] dark:hover:bg-emerald-950/40 transition-colors group"
                     >
-                      <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-gray-700 group-hover:bg-[#0D7A5F]/15 flex items-center justify-center text-slate-500 dark:text-gray-400 group-hover:text-[#0D7A5F] dark:group-hover:text-emerald-300 transition-colors shrink-0">
-                        <User size={15} />
-                      </div>
+                      {user.avatarUrl ? (
+                        <img
+                          src={user.avatarUrl}
+                          alt={user.name || "Foto Profil"}
+                          className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#0D7A5F]/30 group-hover:border-[#0D7A5F] transition-colors"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-[#E8F5F1] dark:bg-emerald-950/60 text-[#0D7A5F] dark:text-emerald-300 font-bold text-sm flex items-center justify-center shrink-0 border border-[#0D7A5F]/20 dark:border-emerald-800">
+                          {user.name ? user.name.charAt(0).toUpperCase() : "A"}
+                        </div>
+                      )}
                       <div className="flex-1 min-w-0">
-                        <span className="font-semibold block">{dict.nav.profile}</span>
-                        <span className="text-[10px] text-slate-400 dark:text-gray-400 group-hover:text-[#0D7A5F]/80 block truncate">
-                          {locale === "id" ? "Kelola identitas, foto & sandi" : "Manage identity, photo & password"}
+                        <p className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-[#0D7A5F] dark:group-hover:text-emerald-300 truncate transition-colors">
+                          {user.name || (locale === "id" ? "Admin Aplikasi" : "App Admin")}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-gray-400 truncate">
+                          {user.email}
+                        </p>
+                        <span className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-medium text-[#0D7A5F] dark:text-emerald-400">
+                          {locale === "id" ? "Pengaturan Profil" : "Profile Settings"}
                         </span>
                       </div>
+                      <ChevronRight
+                        size={15}
+                        className="shrink-0 text-slate-400 dark:text-gray-500 group-hover:text-[#0D7A5F] dark:group-hover:text-emerald-300 group-hover:translate-x-0.5 transition-all"
+                      />
                     </Link>
                   </div>
-
-                  {/* Divider */}
-                  <div className="border-t border-slate-100 dark:border-gray-700 my-1" />
 
                   {/* Logout Button */}
                   <div className="p-1.5">

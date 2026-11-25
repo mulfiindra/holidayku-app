@@ -25,9 +25,12 @@ import type { Trip } from "@/lib/trips";
 import type { BudgetCategory, Expense, BudgetSummary } from "@/lib/budget";
 import type { MasterBudgetCategory } from "@/lib/admin-api";
 import { useToast } from "@/context/ToastContext";
+import { useLocale } from "@/context/LocaleContext";
 
 export default function BudgetPage() {
   const { showToast } = useToast();
+  const { locale } = useLocale();
+  const isId = locale === "id";
 
   // Trips & Selected Trip state
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -96,7 +99,7 @@ export default function BudgetPage() {
     try {
       const cleanDate = dateStr.includes("T") ? dateStr.split("T")[0] : dateStr;
       const d = new Date(`${cleanDate}T00:00:00`);
-      return d.toLocaleDateString("id-ID", {
+      return d.toLocaleDateString(isId ? "id-ID" : "en-US", {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -116,7 +119,7 @@ export default function BudgetPage() {
       });
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
-        setTripsError(data.message || "Gagal memuat daftar perjalanan.");
+        setTripsError(data.message || (isId ? "Gagal memuat daftar perjalanan." : "Failed to load trip list."));
         setTrips([]);
       } else {
         const userTrips: Trip[] = data.data || [];
@@ -134,7 +137,7 @@ export default function BudgetPage() {
       }
     } catch (err) {
       console.error("[Fetch Trips Error]", err);
-      setTripsError("Tidak dapat terhubung ke server backend.");
+      setTripsError(isId ? "Tidak dapat terhubung ke server backend." : "Unable to connect to the backend server.");
     } finally {
       setIsLoadingTrips(false);
     }
@@ -204,13 +207,20 @@ export default function BudgetPage() {
 
       if (!sumRes.ok || !catRes.ok || !expRes.ok) {
         showToast({
-          message: sumData.message || catData.message || expData.message || "Gagal memuat data anggaran.",
+          message:
+            sumData.message ||
+            catData.message ||
+            expData.message ||
+            (isId ? "Gagal memuat data anggaran." : "Failed to load budget data."),
           type: "error",
         });
       }
     } catch (err) {
       console.error("[Fetch Budget Data Error]", err);
-      showToast({ message: "Tidak dapat terhubung ke server backend.", type: "error" });
+      showToast({
+        message: isId ? "Tidak dapat terhubung ke server backend." : "Unable to connect to the backend server.",
+        type: "error",
+      });
     } finally {
       setIsLoadingData(false);
     }
@@ -274,13 +284,17 @@ export default function BudgetPage() {
     if (!selectedTrip) return;
 
     if (!catMasterId) {
-      setCatFormError("Kategori anggaran master wajib dipilih.");
+      setCatFormError(isId ? "Kategori anggaran master wajib dipilih." : "Master budget category is required.");
       return;
     }
 
     const parsedAllocated = Number(catAllocated);
     if (isNaN(parsedAllocated) || parsedAllocated < 0) {
-      setCatFormError("Alokasi anggaran harus berupa angka positif atau nol.");
+      setCatFormError(
+        isId
+          ? "Alokasi anggaran harus berupa angka positif atau nol."
+          : "Budget allocation must be zero or a positive number."
+      );
       return;
     }
 
@@ -307,10 +321,16 @@ export default function BudgetPage() {
         );
         const data = await res.json();
         if (!res.ok || data.status !== "success") {
-          setCatFormError(data.message || "Gagal memperbarui kategori anggaran.");
-          showToast({ message: data.message || "Gagal memperbarui kategori.", type: "error" });
+          setCatFormError(data.message || (isId ? "Gagal memperbarui kategori anggaran." : "Failed to update budget category."));
+          showToast({
+            message: data.message || (isId ? "Gagal memperbarui kategori." : "Failed to update category."),
+            type: "error",
+          });
         } else {
-          showToast({ message: "Kategori anggaran berhasil diperbarui.", type: "success" });
+          showToast({
+            message: isId ? "Kategori anggaran berhasil diperbarui." : "Budget category updated successfully.",
+            type: "success",
+          });
           setIsCatModalOpen(false);
           setEditingCategory(null);
           setCatMasterId(null);
@@ -331,10 +351,16 @@ export default function BudgetPage() {
         );
         const data = await res.json();
         if (!res.ok || data.status !== "success") {
-          setCatFormError(data.message || "Gagal menambahkan kategori anggaran.");
-          showToast({ message: data.message || "Gagal menambahkan kategori.", type: "error" });
+          setCatFormError(data.message || (isId ? "Gagal menambahkan kategori anggaran." : "Failed to add budget category."));
+          showToast({
+            message: data.message || (isId ? "Gagal menambahkan kategori." : "Failed to add category."),
+            type: "error",
+          });
         } else {
-          showToast({ message: "Kategori anggaran berhasil ditambahkan.", type: "success" });
+          showToast({
+            message: isId ? "Kategori anggaran berhasil ditambahkan." : "Budget category added successfully.",
+            type: "success",
+          });
           setIsCatModalOpen(false);
           setEditingCategory(null);
           setCatMasterId(null);
@@ -346,8 +372,8 @@ export default function BudgetPage() {
       }
     } catch (err) {
       console.error("[Submit Category Error]", err);
-      setCatFormError("Terjadi kesalahan koneksi ke server.");
-      showToast({ message: "Terjadi kesalahan koneksi.", type: "error" });
+      setCatFormError(isId ? "Terjadi kesalahan koneksi ke server." : "Server connection error.");
+      showToast({ message: isId ? "Terjadi kesalahan koneksi." : "Connection error.", type: "error" });
     } finally {
       setIsSubmittingCat(false);
     }
@@ -367,16 +393,22 @@ export default function BudgetPage() {
       });
       const data = await res.json();
       if (res.ok && data.status === "success") {
-        showToast({ message: "Pesan acuan budget berhasil diperbarui.", type: "success" });
+        showToast({
+          message: isId ? "Pesan acuan budget berhasil diperbarui." : "Budget reference note updated successfully.",
+          type: "success",
+        });
         setIsEditingNotes(false);
         await fetchTripBudgetData(selectedTrip.id);
         await fetchTrips();
       } else {
-        showToast({ message: data.message || "Gagal memperbarui catatan.", type: "error" });
+        showToast({
+          message: data.message || (isId ? "Gagal memperbarui catatan." : "Failed to update notes."),
+          type: "error",
+        });
       }
     } catch (err) {
       console.error("[Save Budget Notes Error]", err);
-      showToast({ message: "Terjadi kesalahan koneksi.", type: "error" });
+      showToast({ message: isId ? "Terjadi kesalahan koneksi." : "Connection error.", type: "error" });
     } finally {
       setIsSavingNotes(false);
     }
@@ -401,17 +433,23 @@ export default function BudgetPage() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setDeleteCatError(data.message || "Gagal menghapus kategori anggaran.");
-        showToast({ message: data.message || "Gagal menghapus kategori.", type: "error" });
+        setDeleteCatError(data.message || (isId ? "Gagal menghapus kategori anggaran." : "Failed to delete budget category."));
+        showToast({
+          message: data.message || (isId ? "Gagal menghapus kategori." : "Failed to delete category."),
+          type: "error",
+        });
       } else {
-        showToast({ message: "Kategori anggaran berhasil dihapus.", type: "success" });
+        showToast({
+          message: isId ? "Kategori anggaran berhasil dihapus." : "Budget category deleted successfully.",
+          type: "success",
+        });
         setCatToDelete(null);
         await fetchTripBudgetData(selectedTrip.id);
       }
     } catch (err) {
       console.error("[Delete Category Error]", err);
-      setDeleteCatError("Terjadi kesalahan koneksi ke server.");
-      showToast({ message: "Terjadi kesalahan koneksi.", type: "error" });
+      setDeleteCatError(isId ? "Terjadi kesalahan koneksi ke server." : "Server connection error.");
+      showToast({ message: isId ? "Terjadi kesalahan koneksi." : "Connection error.", type: "error" });
     } finally {
       setIsDeletingCat(false);
     }
@@ -466,23 +504,27 @@ export default function BudgetPage() {
 
     const trimmedDesc = expDescription.trim();
     if (!trimmedDesc) {
-      setExpFormError("Deskripsi pengeluaran wajib diisi.");
+      setExpFormError(isId ? "Deskripsi pengeluaran wajib diisi." : "Expense description is required.");
       return;
     }
 
     if (!expCategoryId) {
-      setExpFormError("Kategori anggaran wajib dipilih.");
+      setExpFormError(isId ? "Kategori anggaran wajib dipilih." : "Budget category is required.");
       return;
     }
 
     const parsedAmount = Number(expAmount);
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      setExpFormError("Nominal pengeluaran harus berupa angka lebih besar dari 0.");
+      setExpFormError(
+        isId
+          ? "Nominal pengeluaran harus berupa angka lebih besar dari 0."
+          : "Expense amount must be a number greater than 0."
+      );
       return;
     }
 
     if (!expDate) {
-      setExpFormError("Tanggal transaksi wajib diisi.");
+      setExpFormError(isId ? "Tanggal transaksi wajib diisi." : "Transaction date is required.");
       return;
     }
 
@@ -507,10 +549,14 @@ export default function BudgetPage() {
         );
         const data = await res.json();
         if (!res.ok || data.status !== "success") {
-          setExpFormError(data.message || "Gagal memperbarui pengeluaran.");
-          showToast({ message: data.message || "Gagal memperbarui pengeluaran.", type: "error" });
+          const msg = data.message || (isId ? "Gagal memperbarui pengeluaran." : "Failed to update expense.");
+          setExpFormError(msg);
+          showToast({ message: msg, type: "error" });
         } else {
-          showToast({ message: "Pengeluaran pribadi berhasil diperbarui.", type: "success" });
+          showToast({
+            message: isId ? "Pengeluaran pribadi berhasil diperbarui." : "Personal expense updated successfully.",
+            type: "success",
+          });
           setIsExpModalOpen(false);
           setEditingExpense(null);
           setExpDescription("");
@@ -536,10 +582,14 @@ export default function BudgetPage() {
         );
         const data = await res.json();
         if (!res.ok || data.status !== "success") {
-          setExpFormError(data.message || "Gagal mencatat pengeluaran.");
-          showToast({ message: data.message || "Gagal mencatat pengeluaran.", type: "error" });
+          const msg = data.message || (isId ? "Gagal mencatat pengeluaran." : "Failed to record expense.");
+          setExpFormError(msg);
+          showToast({ message: msg, type: "error" });
         } else {
-          showToast({ message: "Pengeluaran pribadi berhasil dicatat.", type: "success" });
+          showToast({
+            message: isId ? "Pengeluaran pribadi berhasil dicatat." : "Personal expense recorded successfully.",
+            type: "success",
+          });
           setIsExpModalOpen(false);
           setEditingExpense(null);
           setExpDescription("");
@@ -551,8 +601,8 @@ export default function BudgetPage() {
       }
     } catch (err) {
       console.error("[Submit Expense Error]", err);
-      setExpFormError("Terjadi kesalahan koneksi ke server.");
-      showToast({ message: "Terjadi kesalahan koneksi.", type: "error" });
+      setExpFormError(isId ? "Terjadi kesalahan koneksi ke server." : "Server connection error.");
+      showToast({ message: isId ? "Terjadi kesalahan koneksi." : "Connection error.", type: "error" });
     } finally {
       setIsSubmittingExp(false);
     }
@@ -573,17 +623,21 @@ export default function BudgetPage() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setDeleteExpError(data.message || "Gagal menghapus pengeluaran.");
-        showToast({ message: data.message || "Gagal menghapus pengeluaran.", type: "error" });
+        const msg = data.message || (isId ? "Gagal menghapus pengeluaran." : "Failed to delete expense.");
+        setDeleteExpError(msg);
+        showToast({ message: msg, type: "error" });
       } else {
-        showToast({ message: "Pengeluaran berhasil dihapus.", type: "success" });
+        showToast({
+          message: isId ? "Pengeluaran berhasil dihapus." : "Expense deleted successfully.",
+          type: "success",
+        });
         setExpToDelete(null);
         await fetchTripBudgetData(selectedTrip.id);
       }
     } catch (err) {
       console.error("[Delete Expense Error]", err);
-      setDeleteExpError("Terjadi kesalahan koneksi ke server.");
-      showToast({ message: "Terjadi kesalahan koneksi.", type: "error" });
+      setDeleteExpError(isId ? "Terjadi kesalahan koneksi ke server." : "Server connection error.");
+      showToast({ message: isId ? "Terjadi kesalahan koneksi." : "Connection error.", type: "error" });
     } finally {
       setIsDeletingExp(false);
     }
@@ -600,10 +654,12 @@ export default function BudgetPage() {
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-[#1F2937]">
-                Budget Management
+                {isId ? "Manajemen Anggaran" : "Budget Management"}
               </h1>
               <p className="text-xs sm:text-sm text-[#6B7280]">
-                Atur anggaran liburanmu dan pantau pengeluaran aktual untuk setiap perjalanan.
+                {isId
+                  ? "Atur anggaran liburanmu dan pantau pengeluaran aktual untuk setiap perjalanan."
+                  : "Manage your holiday budget and track actual expenses for each trip."}
               </p>
             </div>
           </div>
@@ -617,17 +673,23 @@ export default function BudgetPage() {
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-gray-50 text-[#374151] text-xs sm:text-sm font-semibold transition-all shadow-2xs"
             >
               <Plus size={16} className="text-[#F97316]" />
-              <span>Tambah Kategori</span>
+              <span>{isId ? "Tambah Kategori" : "Add Category"}</span>
             </button>
             <button
               type="button"
               onClick={() => handleOpenAddExpense()}
               disabled={categories.length === 0}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
-              title={categories.length === 0 ? "Tambahkan kategori anggaran terlebih dahulu" : undefined}
+              title={
+                categories.length === 0
+                  ? isId
+                    ? "Tambahkan kategori anggaran terlebih dahulu"
+                    : "Please add a budget category first"
+                  : undefined
+              }
             >
               <Plus size={16} />
-              <span>Catat Pengeluaran</span>
+              <span>{isId ? "Catat Pengeluaran" : "Record Expense"}</span>
             </button>
           </div>
         )}
@@ -650,7 +712,7 @@ export default function BudgetPage() {
             onClick={fetchTrips}
             className="px-4 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors"
           >
-            Coba Lagi
+            {isId ? "Coba Lagi" : "Try Again"}
           </button>
         </div>
       ) : trips.length === 0 ? (
@@ -660,17 +722,19 @@ export default function BudgetPage() {
             <Compass size={28} />
           </div>
           <h3 className="text-base font-bold text-[#1F2937] mb-1.5">
-            Belum Ada Perjalanan Tersimpan
+            {isId ? "Belum Ada Perjalanan Tersimpan" : "No Saved Trips Yet"}
           </h3>
           <p className="text-xs sm:text-sm text-[#6B7280] max-w-md mx-auto leading-relaxed mb-6">
-            Kamu belum memiliki perjalanan aktif. Buat perjalanan pertamamu terlebih dahulu agar dapat mengatur alokasi anggaran dan mencatat pengeluaran selama liburan.
+            {isId
+              ? "Kamu belum memiliki perjalanan aktif. Buat perjalanan pertamamu terlebih dahulu agar dapat mengatur alokasi anggaran dan mencatat pengeluaran selama liburan."
+              : "You don't have any active trips yet. Create your first trip to set up budget allocations and track expenses during your holiday."}
           </p>
           <Link
             href="/dashboard/create-trip"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs"
           >
             <PlusCircle size={16} />
-            <span>Buat Perjalanan Sekarang</span>
+            <span>{isId ? "Buat Perjalanan Sekarang" : "Create Trip Now"}</span>
           </Link>
         </div>
       ) : (
@@ -682,7 +746,7 @@ export default function BudgetPage() {
                 htmlFor="budget-trip-select"
                 className="block text-[11px] font-bold text-[#6B7280] uppercase tracking-wider mb-1.5"
               >
-                Pilih Perjalanan Aktif
+                {isId ? "Pilih Perjalanan Aktif" : "Select Active Trip"}
               </label>
               <div className="relative">
                 <select
@@ -742,7 +806,9 @@ export default function BudgetPage() {
             {/* 1. Estimasi Acuan per Orang */}
             <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Estimasi Acuan per Orang</span>
+                <span className="text-xs font-semibold text-[#6B7280]">
+                  {isId ? "Estimasi Acuan per Orang" : "Estimated Reference per Person"}
+                </span>
                 <div className="w-9 h-9 rounded-xl bg-orange-50 text-[#F97316] flex items-center justify-center border border-orange-100">
                   <Wallet size={18} />
                 </div>
@@ -751,23 +817,31 @@ export default function BudgetPage() {
                 {isLoadingData ? "..." : formatIDR(totalAllocPerMember)}
               </p>
               <p className="text-[11px] text-[#6B7280] mt-1.5 flex items-center gap-1">
-                <span>{categories.length} pos rincian acuan patungan</span>
+                <span>
+                  {isId
+                    ? `${categories.length} pos rincian acuan patungan`
+                    : `${categories.length} shared budget reference ${categories.length === 1 ? "item" : "items"}`}
+                </span>
               </p>
             </div>
 
             {/* 2. Status Acuan */}
             <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#6B7280]">Status Acuan Trip</span>
+                <span className="text-xs font-semibold text-[#6B7280]">
+                  {isId ? "Status Acuan Trip" : "Trip Reference Status"}
+                </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Aktif
+                  {isId ? "Aktif" : "Active"}
                 </span>
               </div>
               <p className="text-sm font-bold text-[#1F2937] tracking-tight pt-1">
-                Pusat Acuan Bersama
+                {isId ? "Pusat Acuan Bersama" : "Shared Reference Center"}
               </p>
               <p className="text-[11px] text-[#6B7280] mt-1.5 leading-tight">
-                Dapat dicek oleh seluruh anggota perjalanan secara real-time.
+                {isId
+                  ? "Dapat dicek oleh seluruh anggota perjalanan secara real-time."
+                  : "Accessible in real-time by all trip members."}
               </p>
             </div>
           </div>
@@ -779,17 +853,17 @@ export default function BudgetPage() {
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-[11px] font-bold tracking-widest uppercase text-gray-500">
-                    PATUNGAN BIAYA
+                    {isId ? "PATUNGAN BIAYA" : "COST SHARING"}
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    ✓ Acuan Resmi
+                    {isId ? "✓ Acuan Resmi" : "✓ Official Reference"}
                   </span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
-                  Patungan biaya
+                  {isId ? "Patungan biaya" : "Cost sharing"}
                 </h2>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#6B7280] mt-1">
-                  ESTIMASI YANG PERLU DISIAPKAN TIAP ORANG
+                  {isId ? "ESTIMASI YANG PERLU DISIAPKAN TIAP ORANG" : "ESTIMATED AMOUNT EACH PERSON SHOULD PREPARE"}
                 </p>
               </div>
 
@@ -800,7 +874,7 @@ export default function BudgetPage() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
                 >
                   <Plus size={15} />
-                  <span>Tambah Pos Biaya</span>
+                  <span>{isId ? "Tambah Pos Biaya" : "Add Budget Item"}</span>
                 </button>
               </div>
             </div>
@@ -809,16 +883,20 @@ export default function BudgetPage() {
             {isLoadingData ? (
               <div className="py-12 text-center text-xs text-[#9CA3AF]">
                 <Loader2 size={24} className="animate-spin text-[#F97316] mx-auto mb-2" />
-                <span>Memuat rincian acuan biaya...</span>
+                <span>{isId ? "Memuat rincian acuan biaya..." : "Loading cost reference details..."}</span>
               </div>
             ) : categories.length === 0 ? (
               <div className="text-center py-12 max-w-sm mx-auto space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-orange-50 text-[#F97316] flex items-center justify-center mx-auto border border-orange-100">
                   <Wallet size={22} />
                 </div>
-                <h4 className="text-sm font-bold text-[#1F2937]">Belum Ada Pos Biaya Acuan</h4>
+                <h4 className="text-sm font-bold text-[#1F2937]">
+                  {isId ? "Belum Ada Pos Biaya Acuan" : "No Reference Cost Items Yet"}
+                </h4>
                 <p className="text-xs text-[#6B7280] leading-relaxed">
-                  Tambahkan pos biaya seperti Tiket, Penginapan, Makan, Wisata, atau Oleh-oleh sebagai acuan patungan tiap member.
+                  {isId
+                    ? "Tambahkan pos biaya seperti Tiket, Penginapan, Makan, Wisata, atau Oleh-oleh sebagai acuan patungan tiap member."
+                    : "Add cost items such as Tickets, Accommodation, Meals, Tours, or Souvenirs as a cost-sharing reference for each member."}
                 </p>
                 <button
                   type="button"
@@ -826,7 +904,7 @@ export default function BudgetPage() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-xs transition-colors"
                 >
                   <Plus size={14} />
-                  <span>Tambah Pos Pertama</span>
+                  <span>{isId ? "Tambah Pos Pertama" : "Add First Item"}</span>
                 </button>
               </div>
             ) : (
@@ -849,7 +927,7 @@ export default function BudgetPage() {
                               type="button"
                               onClick={() => handleOpenEditCategory(cat)}
                               className="p-1 rounded-md text-gray-400 hover:text-[#F97316] hover:bg-orange-50 transition-colors cursor-pointer"
-                              title="Edit pos biaya"
+                              title={isId ? "Edit pos biaya" : "Edit cost item"}
                             >
                               <Edit2 size={13} />
                             </button>
@@ -860,7 +938,7 @@ export default function BudgetPage() {
                                 setDeleteCatError(null);
                               }}
                               className="p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                              title="Hapus pos biaya"
+                              title={isId ? "Hapus pos biaya" : "Delete cost item"}
                             >
                               <Trash2 size={13} />
                             </button>
@@ -893,13 +971,17 @@ export default function BudgetPage() {
                   {isEditingNotes ? (
                     <div className="space-y-2">
                       <label className="block text-xs font-bold text-[#374151]">
-                        Catatan / Pesan Saran di Bawah Total
+                        {isId ? "Catatan / Pesan Saran di Bawah Total" : "Note / Suggestion Below Total"}
                       </label>
                       <input
                         type="text"
                         value={budgetNotesInput}
                         onChange={(e) => setBudgetNotesInput(e.target.value)}
-                        placeholder="Contoh: Bawa Rp1-1,5 jt biar santai, jangan pas-pasan."
+                        placeholder={
+                          isId
+                            ? "Contoh: Bawa Rp1-1,5 jt biar santai, jangan pas-pasan."
+                            : "Example: Bring Rp 1–1.5M extra so you're comfortable."
+                        }
                         maxLength={255}
                         className="w-full px-3.5 py-2 text-xs sm:text-sm bg-gray-50 border border-gray-300 rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white"
                       />
@@ -911,7 +993,7 @@ export default function BudgetPage() {
                           className="px-3 py-1.5 rounded-lg bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold disabled:opacity-50 flex items-center gap-1 cursor-pointer"
                         >
                           {isSavingNotes && <Loader2 size={12} className="animate-spin" />}
-                          <span>Simpan Pesan</span>
+                          <span>{isId ? "Simpan Pesan" : "Save Note"}</span>
                         </button>
                         <button
                           type="button"
@@ -921,7 +1003,7 @@ export default function BudgetPage() {
                           }}
                           className="px-3 py-1.5 rounded-lg text-gray-500 hover:bg-gray-100 text-xs font-medium cursor-pointer"
                         >
-                          Batal
+                          {isId ? "Batal" : "Cancel"}
                         </button>
                       </div>
                     </div>
@@ -930,7 +1012,9 @@ export default function BudgetPage() {
                       <p className="leading-relaxed">
                         {selectedTrip.budget_notes || summary?.budget_notes || (
                           <span className="italic text-gray-400">
-                            Belum ada pesan saran di bawah total (klik edit untuk menambahkan pesan seperti: &ldquo;Bawa Rp1-1,5 jt biar santai, jangan pas-pasan.&rdquo;)
+                            {isId
+                              ? 'Belum ada pesan saran di bawah total (klik edit untuk menambahkan pesan seperti: "Bawa Rp1-1,5 jt biar santai, jangan pas-pasan.")'
+                              : 'No note added below total yet (click edit to add a message such as: "Bring Rp 1–1.5M extra for comfort.")'}
                           </span>
                         )}
                       </p>
@@ -942,7 +1026,7 @@ export default function BudgetPage() {
                         }}
                         className="text-xs font-semibold text-[#F97316] hover:text-[#EA580C] shrink-0 underline cursor-pointer"
                       >
-                        Edit Pesan
+                        {isId ? "Edit Pesan" : "Edit Note"}
                       </button>
                     </div>
                   )}
@@ -957,13 +1041,15 @@ export default function BudgetPage() {
               <div>
                 <h2 className="text-base sm:text-lg font-bold text-[#1F2937] flex items-center gap-2">
                   <Receipt size={20} className="text-[#F97316]" />
-                  <span>Catatan Pengeluaran Pribadi</span>
+                  <span>{isId ? "Catatan Pengeluaran Pribadi" : "Personal Expense Log"}</span>
                   <span className="text-xs font-semibold px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full">
                     {expenses.length}
                   </span>
                 </h2>
                 <p className="text-xs text-[#6B7280]">
-                  Catatan pengeluaran pribadimu selama perjalanan (dokumentasi mandiri).
+                  {isId
+                    ? "Catatan pengeluaran pribadimu selama perjalanan (dokumentasi mandiri)."
+                    : "Your personal expense log during the trip (personal tracking)."}
                 </p>
               </div>
 
@@ -975,7 +1061,9 @@ export default function BudgetPage() {
                     onChange={(e) => setSelectedCategoryFilter(e.target.value)}
                     className="w-full appearance-none pl-3 pr-8 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#374151] focus:outline-none focus:border-[#F97316] transition-colors cursor-pointer"
                   >
-                    <option value="all">Semua Kategori ({expenses.length})</option>
+                    <option value="all">
+                      {isId ? "Semua Kategori" : "All Categories"} ({expenses.length})
+                    </option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -995,7 +1083,7 @@ export default function BudgetPage() {
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <Plus size={14} />
-                  <span>Catat Pengeluaran</span>
+                  <span>{isId ? "Catat Pengeluaran" : "Record Expense"}</span>
                 </button>
               </div>
             </div>
@@ -1004,7 +1092,9 @@ export default function BudgetPage() {
             {isLoadingData ? (
               <div className="bg-white rounded-2xl border border-[#E5E7EB] p-8 shadow-2xs animate-pulse text-center">
                 <Loader2 size={24} className="animate-spin text-[#F97316] mx-auto mb-2" />
-                <p className="text-xs text-[#6B7280]">Memuat daftar transaksi...</p>
+                <p className="text-xs text-[#6B7280]">
+                  {isId ? "Memuat daftar transaksi..." : "Loading transaction list..."}
+                </p>
               </div>
             ) : filteredExpenses.length === 0 ? (
               /* Empty State Expenses */
@@ -1013,14 +1103,20 @@ export default function BudgetPage() {
                   <Receipt size={22} />
                 </div>
                 <h4 className="text-sm font-bold text-[#1F2937] mb-1">
-                  Belum Ada Transaksi Tercatat
+                  {isId ? "Belum Ada Transaksi Tercatat" : "No Transactions Recorded Yet"}
                 </h4>
                 <p className="text-xs text-[#6B7280] mb-4 max-w-sm mx-auto leading-relaxed">
                   {categories.length === 0
-                    ? "Tambahkan kategori anggaran terlebih dahulu sebelum mencatat transaksi pengeluaran."
+                    ? isId
+                      ? "Tambahkan kategori anggaran terlebih dahulu sebelum mencatat transaksi pengeluaran."
+                      : "Please add a budget category first before recording expense transactions."
                     : selectedCategoryFilter !== "all"
-                    ? "Tidak ada transaksi pengeluaran yang sesuai dengan kategori yang dipilih."
-                    : "Mulai catat transaksi pengeluaran pribadimu selama perjalanan seperti tiket, hotel, atau makanan."}
+                      ? isId
+                        ? "Tidak ada transaksi pengeluaran yang sesuai dengan kategori yang dipilih."
+                        : "No expense transactions match the selected category."
+                      : isId
+                        ? "Mulai catat transaksi pengeluaran pribadimu selama perjalanan seperti tiket, hotel, atau makanan."
+                        : "Start recording your personal trip expenses such as tickets, hotels, or meals."}
                 </p>
                 {categories.length > 0 && selectedCategoryFilter === "all" && (
                   <button
@@ -1029,7 +1125,7 @@ export default function BudgetPage() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                   >
                     <Plus size={14} />
-                    <span>Catat Pengeluaran Pertama</span>
+                    <span>{isId ? "Catat Pengeluaran Pertama" : "Record First Expense"}</span>
                   </button>
                 )}
               </div>
@@ -1040,11 +1136,11 @@ export default function BudgetPage() {
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-gray-50/75 border-b border-[#E5E7EB] text-[#6B7280] font-semibold">
-                        <th className="py-3 px-4">Tanggal</th>
-                        <th className="py-3 px-4">Deskripsi</th>
-                        <th className="py-3 px-4">Kategori</th>
-                        <th className="py-3 px-4 text-right">Nominal</th>
-                        <th className="py-3 px-4 text-right">Aksi</th>
+                        <th className="py-3 px-4">{isId ? "Tanggal" : "Date"}</th>
+                        <th className="py-3 px-4">{isId ? "Deskripsi" : "Description"}</th>
+                        <th className="py-3 px-4">{isId ? "Kategori" : "Category"}</th>
+                        <th className="py-3 px-4 text-right">{isId ? "Nominal" : "Amount"}</th>
+                        <th className="py-3 px-4 text-right">{isId ? "Aksi" : "Actions"}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E5E7EB]">
@@ -1064,7 +1160,7 @@ export default function BudgetPage() {
                           <td className="py-3 px-4 whitespace-nowrap">
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-[#EA580C] border border-orange-200">
                               <Tag size={10} />
-                              <span>{exp.category_name || "Kategori"}</span>
+                              <span>{exp.category_name || (isId ? "Kategori" : "Category")}</span>
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right font-bold text-[#1F2937] whitespace-nowrap">
@@ -1076,7 +1172,7 @@ export default function BudgetPage() {
                                 type="button"
                                 onClick={() => handleOpenEditExpense(exp)}
                                 className="p-1.5 rounded-lg text-gray-400 hover:text-[#F97316] hover:bg-orange-50 transition-colors cursor-pointer"
-                                title="Edit Transaksi"
+                                title={isId ? "Edit Transaksi" : "Edit Transaction"}
                               >
                                 <Edit2 size={13} />
                               </button>
@@ -1087,7 +1183,7 @@ export default function BudgetPage() {
                                   setDeleteExpError(null);
                                 }}
                                 className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                                title="Hapus Transaksi"
+                                title={isId ? "Hapus Transaksi" : "Delete Transaction"}
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -1117,7 +1213,15 @@ export default function BudgetPage() {
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
                 <Tag size={18} className="text-[#F97316]" />
-                <span>{editingCategory ? "Edit Kategori Anggaran" : "Tambah Kategori Anggaran"}</span>
+                <span>
+                  {editingCategory
+                    ? isId
+                      ? "Edit Kategori Anggaran"
+                      : "Edit Budget Category"
+                    : isId
+                      ? "Tambah Kategori Anggaran"
+                      : "Add Budget Category"}
+                </span>
               </h3>
               <button
                 type="button"
@@ -1139,7 +1243,7 @@ export default function BudgetPage() {
               {/* Master Category Select */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Kategori Anggaran Master <span className="text-red-500">*</span>
+                  {isId ? "Kategori Anggaran Master" : "Master Budget Category"} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <select
@@ -1154,14 +1258,14 @@ export default function BudgetPage() {
                     className="w-full appearance-none pl-3.5 pr-10 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all cursor-pointer"
                   >
                     <option value="" disabled>
-                      -- Pilih Kategori Anggaran Master --
+                      {isId ? "-- Pilih Kategori Anggaran Master --" : "-- Select Master Budget Category --"}
                     </option>
                     {/* If editing an existing category whose master is inactive, allow displaying it */}
                     {editingCategory &&
                       editingCategory.master_budget_category_id &&
                       !masterCategories.some((mc) => mc.id === editingCategory.master_budget_category_id) && (
                         <option value={String(editingCategory.master_budget_category_id)}>
-                          {editingCategory.category_name || editingCategory.name} (Nonaktif)
+                          {editingCategory.category_name || editingCategory.name} ({isId ? "Nonaktif" : "Inactive"})
                         </option>
                       )}
                     {masterCategories.map((mc) => {
@@ -1172,7 +1276,12 @@ export default function BudgetPage() {
                       );
                       return (
                         <option key={mc.id} value={String(mc.id)} disabled={isAlreadyUsed}>
-                          {mc.name} {isAlreadyUsed ? "(Sudah ada di perjalanan ini)" : ""}
+                          {mc.name}{" "}
+                          {isAlreadyUsed
+                            ? isId
+                              ? "(Sudah ada di perjalanan ini)"
+                              : "(Already added to this trip)"
+                            : ""}
                         </option>
                       );
                     })}
@@ -1183,14 +1292,15 @@ export default function BudgetPage() {
                   />
                 </div>
                 <p className="text-[11px] text-gray-500 mt-1">
-                  Pilih dari kategori anggaran standar sistem.
+                  {isId ? "Pilih dari kategori anggaran standar sistem." : "Select from standard system budget categories."}
                 </p>
               </div>
 
               {/* Allocated Amount */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Estimasi Acuan per Orang (Rp) <span className="text-red-500">*</span>
+                  {isId ? "Estimasi Acuan per Orang (Rp)" : "Estimated Reference per Person (Rp)"}{" "}
+                  <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">
@@ -1202,14 +1312,15 @@ export default function BudgetPage() {
                     step="any"
                     value={catAllocated}
                     onChange={(e) => setCatAllocated(e.target.value)}
-                    placeholder="Contoh: 160000"
+                    placeholder={isId ? "Contoh: 160000" : "Example: 160000"}
                     className="w-full pl-10 pr-3.5 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all"
                     required
                   />
                 </div>
                 {catAllocated && !isNaN(Number(catAllocated)) && Number(catAllocated) >= 0 && (
                   <p className="text-[11px] text-gray-500 mt-1">
-                    Pratinjau: <span className="font-bold text-[#1F2937]">{formatIDR(Number(catAllocated))}</span>
+                    {isId ? "Pratinjau:" : "Preview:"}{" "}
+                    <span className="font-bold text-[#1F2937]">{formatIDR(Number(catAllocated))}</span>
                   </p>
                 )}
               </div>
@@ -1217,13 +1328,17 @@ export default function BudgetPage() {
               {/* Notes / Description */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Catatan / Keterangan (Opsional)
+                  {isId ? "Catatan / Keterangan (Opsional)" : "Notes / Description (Optional)"}
                 </label>
                 <input
                   type="text"
                   value={catNotes}
                   onChange={(e) => setCatNotes(e.target.value)}
-                  placeholder="Contoh: Tiket perjalanan pulang pergi, Alokasi makan 2 hari"
+                  placeholder={
+                    isId
+                      ? "Contoh: Tiket perjalanan pulang pergi, Alokasi makan 2 hari"
+                      : "Example: Round-trip tickets, 2-day meal allowance"
+                  }
                   maxLength={255}
                   className="w-full px-3.5 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-medium text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all"
                 />
@@ -1235,7 +1350,7 @@ export default function BudgetPage() {
                   onClick={() => setIsCatModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-[#4B5563] hover:bg-gray-100 transition-colors"
                 >
-                  Batal
+                  {isId ? "Batal" : "Cancel"}
                 </button>
                 <button
                   type="submit"
@@ -1243,7 +1358,15 @@ export default function BudgetPage() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold transition-all shadow-2xs disabled:opacity-50"
                 >
                   {isSubmittingCat && <Loader2 size={14} className="animate-spin" />}
-                  <span>{isSubmittingCat ? "Menyimpan..." : "Simpan Kategori"}</span>
+                  <span>
+                    {isSubmittingCat
+                      ? isId
+                        ? "Menyimpan..."
+                        : "Saving..."
+                      : isId
+                        ? "Simpan Kategori"
+                        : "Save Category"}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1264,7 +1387,15 @@ export default function BudgetPage() {
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
                 <Receipt size={18} className="text-[#F97316]" />
-                <span>{editingExpense ? "Edit Pengeluaran Pribadi" : "Catat Pengeluaran Pribadi"}</span>
+                <span>
+                  {editingExpense
+                    ? isId
+                      ? "Edit Pengeluaran Pribadi"
+                      : "Edit Personal Expense"
+                    : isId
+                      ? "Catat Pengeluaran Pribadi"
+                      : "Record Personal Expense"}
+                </span>
               </h3>
               <button
                 type="button"
@@ -1286,13 +1417,13 @@ export default function BudgetPage() {
               {/* Description */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Deskripsi Pengeluaran <span className="text-red-500">*</span>
+                  {isId ? "Deskripsi Pengeluaran" : "Expense Description"} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   value={expDescription}
                   onChange={(e) => setExpDescription(e.target.value)}
-                  placeholder="Contoh: Tiket Pesawat PP Jakarta-Bali"
+                  placeholder={isId ? "Contoh: Tiket Pesawat PP Jakarta-Bali" : "Example: Round-trip Flight Jakarta-Bali"}
                   maxLength={255}
                   className="w-full px-3.5 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all"
                   required
@@ -1302,7 +1433,7 @@ export default function BudgetPage() {
               {/* Category */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Kategori Anggaran <span className="text-red-500">*</span>
+                  {isId ? "Kategori Anggaran" : "Budget Category"} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <select
@@ -1312,11 +1443,11 @@ export default function BudgetPage() {
                     required
                   >
                     <option value="" disabled>
-                      -- Pilih Kategori Anggaran --
+                      {isId ? "-- Pilih Kategori Anggaran --" : "-- Select Budget Category --"}
                     </option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} (Alokasi: {formatIDR(c.allocated_amount)}/org)
+                        {c.name} ({isId ? "Alokasi" : "Allocation"}: {formatIDR(c.allocated_amount)}/{isId ? "org" : "person"})
                       </option>
                     ))}
                   </select>
@@ -1330,7 +1461,7 @@ export default function BudgetPage() {
               {/* Amount */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Nominal Pengeluaran (Rp) <span className="text-red-500">*</span>
+                  {isId ? "Nominal Pengeluaran (Rp)" : "Expense Amount (Rp)"} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">
@@ -1342,14 +1473,15 @@ export default function BudgetPage() {
                     step="any"
                     value={expAmount}
                     onChange={(e) => setExpAmount(e.target.value)}
-                    placeholder="Contoh: 350000"
+                    placeholder={isId ? "Contoh: 350000" : "Example: 350000"}
                     className="w-full pl-10 pr-3.5 py-2.5 bg-gray-50 border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:bg-white transition-all"
                     required
                   />
                 </div>
                 {expAmount && !isNaN(Number(expAmount)) && Number(expAmount) > 0 && (
                   <p className="text-[11px] text-gray-500 mt-1">
-                    Pratinjau: <span className="font-bold text-[#1F2937]">{formatIDR(Number(expAmount))}</span>
+                    {isId ? "Pratinjau:" : "Preview:"}{" "}
+                    <span className="font-bold text-[#1F2937]">{formatIDR(Number(expAmount))}</span>
                   </p>
                 )}
               </div>
@@ -1357,7 +1489,7 @@ export default function BudgetPage() {
               {/* Date */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Tanggal Transaksi <span className="text-red-500">*</span>
+                  {isId ? "Tanggal Transaksi" : "Transaction Date"} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="date"
@@ -1374,7 +1506,7 @@ export default function BudgetPage() {
                   onClick={() => setIsExpModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-[#4B5563] hover:bg-gray-100 transition-colors"
                 >
-                  Batal
+                  {isId ? "Batal" : "Cancel"}
                 </button>
                 <button
                   type="submit"
@@ -1382,7 +1514,15 @@ export default function BudgetPage() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold transition-all shadow-2xs disabled:opacity-50"
                 >
                   {isSubmittingExp && <Loader2 size={14} className="animate-spin" />}
-                  <span>{isSubmittingExp ? "Menyimpan..." : "Simpan Pengeluaran"}</span>
+                  <span>
+                    {isSubmittingExp
+                      ? isId
+                        ? "Menyimpan..."
+                        : "Saving..."
+                      : isId
+                        ? "Simpan Pengeluaran"
+                        : "Save Expense"}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1405,13 +1545,17 @@ export default function BudgetPage() {
             </div>
 
             <div className="text-center">
-              <h3 className="text-base font-bold text-[#1F2937]">Hapus Kategori Anggaran?</h3>
+              <h3 className="text-base font-bold text-[#1F2937]">
+                {isId ? "Hapus Kategori Anggaran?" : "Delete Budget Category?"}
+              </h3>
               <p className="text-xs text-[#6B7280] mt-1.5">
-                Apakah Anda yakin ingin menghapus kategori{" "}
+                {isId ? "Apakah Anda yakin ingin menghapus kategori " : "Are you sure you want to delete category "}
                 <span className="font-bold text-[#1F2937]">&ldquo;{catToDelete.name}&rdquo;</span>?
               </p>
               <p className="text-[11px] text-amber-700 bg-amber-50 rounded-lg p-2 mt-2.5 border border-amber-200">
-                Catatan: Kategori yang masih memiliki transaksi pengeluaran tidak dapat dihapus demi menjaga integritas data.
+                {isId
+                  ? "Catatan: Kategori yang masih memiliki transaksi pengeluaran tidak dapat dihapus demi menjaga integritas data."
+                  : "Note: Categories that still have recorded expense transactions cannot be deleted to preserve data integrity."}
               </p>
             </div>
 
@@ -1428,7 +1572,7 @@ export default function BudgetPage() {
                 onClick={() => setCatToDelete(null)}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-[#4B5563] hover:bg-gray-100 transition-colors"
               >
-                Batal
+                {isId ? "Batal" : "Cancel"}
               </button>
               <button
                 type="button"
@@ -1437,7 +1581,15 @@ export default function BudgetPage() {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50"
               >
                 {isDeletingCat && <Loader2 size={14} className="animate-spin" />}
-                <span>{isDeletingCat ? "Menghapus..." : "Ya, Hapus Kategori"}</span>
+                <span>
+                  {isDeletingCat
+                    ? isId
+                      ? "Menghapus..."
+                      : "Deleting..."
+                    : isId
+                      ? "Ya, Hapus Kategori"
+                      : "Yes, Delete Category"}
+                </span>
               </button>
             </div>
           </div>
@@ -1459,14 +1611,17 @@ export default function BudgetPage() {
             </div>
 
             <div className="text-center">
-              <h3 className="text-base font-bold text-[#1F2937]">Hapus Pengeluaran?</h3>
+              <h3 className="text-base font-bold text-[#1F2937]">
+                {isId ? "Hapus Pengeluaran?" : "Delete Expense?"}
+              </h3>
               <p className="text-xs text-[#6B7280] mt-1.5">
-                Hapus transaksi{" "}
-                <span className="font-bold text-[#1F2937]">&ldquo;{expToDelete.description}&rdquo;</span> senilai{" "}
+                {isId ? "Hapus transaksi " : "Delete transaction "}
+                <span className="font-bold text-[#1F2937]">&ldquo;{expToDelete.description}&rdquo;</span>{" "}
+                {isId ? "senilai " : "worth "}
                 <span className="font-bold text-[#1F2937]">{formatIDR(Number(expToDelete.amount))}</span>?
               </p>
               <p className="text-[11px] text-[#6B7280] mt-1">
-                Tindakan ini tidak dapat dibatalkan.
+                {isId ? "Tindakan ini tidak dapat dibatalkan." : "This action cannot be undone."}
               </p>
             </div>
 
@@ -1483,7 +1638,7 @@ export default function BudgetPage() {
                 onClick={() => setExpToDelete(null)}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-[#4B5563] hover:bg-gray-100 transition-colors"
               >
-                Batal
+                {isId ? "Batal" : "Cancel"}
               </button>
               <button
                 type="button"
@@ -1492,7 +1647,15 @@ export default function BudgetPage() {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50"
               >
                 {isDeletingExp && <Loader2 size={14} className="animate-spin" />}
-                <span>{isDeletingExp ? "Menghapus..." : "Ya, Hapus Transaksi"}</span>
+                <span>
+                  {isDeletingExp
+                    ? isId
+                      ? "Menghapus..."
+                      : "Deleting..."
+                    : isId
+                      ? "Ya, Hapus Transaksi"
+                      : "Yes, Delete Transaction"}
+                </span>
               </button>
             </div>
           </div>

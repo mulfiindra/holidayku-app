@@ -25,10 +25,13 @@ import {
 import type { Trip } from "@/lib/trips";
 import type { Itinerary } from "@/lib/itineraries";
 import { useToast } from "@/context/ToastContext";
+import { useLocale } from "@/context/LocaleContext";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
 
 export default function ItineraryPage() {
   const { showToast } = useToast();
+  const { locale } = useLocale();
+  const isId = locale === "id";
 
   // Trips & selected trip state
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -70,7 +73,7 @@ export default function ItineraryPage() {
       });
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
-        setTripsError(data.message || "Gagal memuat daftar perjalanan.");
+        setTripsError(data.message || (isId ? "Gagal memuat daftar perjalanan." : "Failed to load trip list."));
         setTrips([]);
       } else {
         const userTrips: Trip[] = data.data || [];
@@ -88,7 +91,7 @@ export default function ItineraryPage() {
       }
     } catch (err) {
       console.error("[Fetch Trips Error]", err);
-      setTripsError("Tidak dapat terhubung ke server backend.");
+      setTripsError(isId ? "Tidak dapat terhubung ke server backend." : "Unable to connect to the backend server.");
     } finally {
       setIsLoadingTrips(false);
     }
@@ -120,14 +123,14 @@ export default function ItineraryPage() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setItineraryError(data.message || "Gagal memuat agenda perjalanan.");
+        setItineraryError(data.message || (isId ? "Gagal memuat agenda perjalanan." : "Failed to load trip itinerary."));
         setItineraries([]);
       } else {
         setItineraries(data.data || []);
       }
     } catch (err) {
       console.error("[Fetch Itineraries Error]", err);
-      setItineraryError("Tidak dapat terhubung ke server saat memuat agenda.");
+      setItineraryError(isId ? "Tidak dapat terhubung ke server saat memuat agenda." : "Unable to connect to server while loading itinerary.");
     } finally {
       setIsLoadingItineraries(false);
     }
@@ -147,7 +150,7 @@ export default function ItineraryPage() {
     try {
       const cleanDate = dateStr.split("T")[0];
       const d = new Date(`${cleanDate}T00:00:00`);
-      return d.toLocaleDateString("id-ID", {
+      return d.toLocaleDateString(isId ? "id-ID" : "en-US", {
         weekday: "long",
         day: "numeric",
         month: "short",
@@ -162,7 +165,7 @@ export default function ItineraryPage() {
     try {
       const cleanDate = dateStr.split("T")[0];
       const d = new Date(`${cleanDate}T00:00:00`);
-      return d.toLocaleDateString("id-ID", {
+      return d.toLocaleDateString(isId ? "id-ID" : "en-US", {
         day: "numeric",
         month: "short",
       });
@@ -180,13 +183,13 @@ export default function ItineraryPage() {
     return timeStr;
   };
 
-  // Compute day index ("Hari 1", "Hari 2") relative to trip start
+  // Compute day index ("Hari 1", "Day 1") relative to trip start
   const getDayBadge = (tripStartDate: string, currentDate: string) => {
     try {
       const s = new Date(`${tripStartDate.split("T")[0]}T00:00:00`).getTime();
       const c = new Date(`${currentDate.split("T")[0]}T00:00:00`).getTime();
       const diffDays = Math.round((c - s) / (1000 * 60 * 60 * 24)) + 1;
-      return diffDays > 0 ? `Hari ${diffDays}` : "Agenda";
+      return diffDays > 0 ? (isId ? `Hari ${diffDays}` : `Day ${diffDays}`) : "Agenda";
     } catch {
       return "Agenda";
     }
@@ -257,12 +260,12 @@ export default function ItineraryPage() {
     if (!selectedTrip) return;
 
     if (!formActivity.trim()) {
-      setFormError("Nama aktivitas atau kegiatan wajib diisi.");
+      setFormError(isId ? "Nama aktivitas atau kegiatan wajib diisi." : "Activity name is required.");
       return;
     }
 
     if (!formDate) {
-      setFormError("Tanggal agenda wajib dipilih.");
+      setFormError(isId ? "Tanggal agenda wajib dipilih." : "Agenda date is required.");
       return;
     }
 
@@ -271,7 +274,9 @@ export default function ItineraryPage() {
 
     if (formDate < tripStart || formDate > tripEnd) {
       setFormError(
-        `Tanggal agenda harus berada dalam rentang perjalanan (${tripStart} s/d ${tripEnd}).`
+        isId
+          ? `Tanggal agenda harus berada dalam rentang perjalanan (${tripStart} s/d ${tripEnd}).`
+          : `Agenda date must be within the trip range (${tripStart} to ${tripEnd}).`
       );
       return;
     }
@@ -301,11 +306,12 @@ export default function ItineraryPage() {
 
         const data = await res.json();
         if (!res.ok || data.status !== "success") {
-          setFormError(data.message || "Gagal memperbarui agenda.");
+          const msg = data.message || (isId ? "Gagal memperbarui agenda." : "Failed to update agenda.");
+          setFormError(msg);
           showToast({
             type: "error",
-            title: "Gagal Memperbarui",
-            message: data.message || "Gagal memperbarui agenda perjalanan.",
+            title: isId ? "Gagal Memperbarui" : "Failed to Update",
+            message: data.message || (isId ? "Gagal memperbarui agenda perjalanan." : "Failed to update trip agenda."),
             duration: 4000,
           });
           setIsSubmitting(false);
@@ -314,8 +320,10 @@ export default function ItineraryPage() {
 
         showToast({
           type: "success",
-          title: "Agenda Diperbarui!",
-          message: `Agenda "${payload.activity}" berhasil diperbarui.`,
+          title: isId ? "Agenda Diperbarui!" : "Agenda Updated!",
+          message: isId
+            ? `Agenda "${payload.activity}" berhasil diperbarui.`
+            : `Agenda "${payload.activity}" updated successfully.`,
           duration: 3500,
         });
       } else {
@@ -331,11 +339,12 @@ export default function ItineraryPage() {
 
         const data = await res.json();
         if (!res.ok || data.status !== "success") {
-          setFormError(data.message || "Gagal menambahkan agenda.");
+          const msg = data.message || (isId ? "Gagal menambahkan agenda." : "Failed to add agenda.");
+          setFormError(msg);
           showToast({
             type: "error",
-            title: "Gagal Menambahkan",
-            message: data.message || "Gagal menambahkan agenda perjalanan.",
+            title: isId ? "Gagal Menambahkan" : "Failed to Add",
+            message: data.message || (isId ? "Gagal menambahkan agenda perjalanan." : "Failed to add trip agenda."),
             duration: 4000,
           });
           setIsSubmitting(false);
@@ -344,8 +353,10 @@ export default function ItineraryPage() {
 
         showToast({
           type: "success",
-          title: "Agenda Ditambahkan!",
-          message: `Agenda "${payload.activity}" berhasil disimpan ke jadwal.`,
+          title: isId ? "Agenda Ditambahkan!" : "Agenda Added!",
+          message: isId
+            ? `Agenda "${payload.activity}" berhasil disimpan ke jadwal.`
+            : `Agenda "${payload.activity}" saved to schedule.`,
           duration: 3500,
         });
       }
@@ -359,11 +370,12 @@ export default function ItineraryPage() {
       await fetchItineraries(selectedTrip.id);
     } catch (err) {
       console.error("[Submit Itinerary Error]", err);
-      setFormError("Terjadi kesalahan jaringan saat menyimpan agenda.");
+      const msg = isId ? "Terjadi kesalahan jaringan saat menyimpan agenda." : "Network error while saving agenda.";
+      setFormError(msg);
       showToast({
         type: "error",
-        title: "Kesalahan Jaringan",
-        message: "Tidak dapat terhubung ke server saat menyimpan agenda.",
+        title: isId ? "Kesalahan Jaringan" : "Network Error",
+        message: isId ? "Tidak dapat terhubung ke server saat menyimpan agenda." : "Unable to connect to server while saving agenda.",
         duration: 4000,
       });
     } finally {
@@ -388,11 +400,12 @@ export default function ItineraryPage() {
 
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
-        setDeleteError(data.message || "Gagal menghapus agenda.");
+        const msg = data.message || (isId ? "Gagal menghapus agenda." : "Failed to delete agenda.");
+        setDeleteError(msg);
         showToast({
           type: "error",
-          title: "Gagal Menghapus",
-          message: data.message || "Gagal menghapus agenda.",
+          title: isId ? "Gagal Menghapus" : "Failed to Delete",
+          message: msg,
           duration: 4000,
         });
         setIsDeleting(false);
@@ -403,19 +416,21 @@ export default function ItineraryPage() {
       setSelectedItineraryForDelete(null);
       showToast({
         type: "success",
-        title: "Agenda Dihapus!",
-        message: `Agenda "${deletedTitle}" berhasil dihapus dari jadwal.`,
+        title: isId ? "Agenda Dihapus!" : "Agenda Deleted!",
+        message: isId
+          ? `Agenda "${deletedTitle}" berhasil dihapus dari jadwal.`
+          : `Agenda "${deletedTitle}" deleted from schedule.`,
         duration: 3500,
       });
 
       await fetchItineraries(selectedTrip.id);
     } catch (err) {
       console.error("[Delete Itinerary Error]", err);
-      setDeleteError("Terjadi kesalahan jaringan saat menghapus agenda.");
+      setDeleteError(isId ? "Terjadi kesalahan jaringan saat menghapus agenda." : "Network error while deleting agenda.");
       showToast({
         type: "error",
-        title: "Kesalahan Jaringan",
-        message: "Tidak dapat terhubung ke server saat menghapus agenda.",
+        title: isId ? "Kesalahan Jaringan" : "Network Error",
+        message: isId ? "Tidak dapat terhubung ke server saat menghapus agenda." : "Unable to connect to server while deleting agenda.",
         duration: 4000,
       });
     } finally {
@@ -432,10 +447,12 @@ export default function ItineraryPage() {
             <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
               <Calendar size={20} />
             </span>
-            Itinerary Planner
+            {isId ? "Rencana Itinerary" : "Itinerary Planner"}
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-1">
-            Susun jadwal perjalanan harian, waktu aktivitas, dan lokasi destinasi liburanmu.
+            {isId
+              ? "Susun jadwal perjalanan harian, waktu aktivitas, dan lokasi destinasi liburanmu."
+              : "Organize your daily travel schedule, activity times, and holiday destination locations."}
           </p>
         </div>
 
@@ -446,7 +463,7 @@ export default function ItineraryPage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-semibold text-xs sm:text-sm transition-all shadow-xs self-start sm:self-center"
           >
             <Plus size={16} />
-            <span>Tambah Agenda</span>
+            <span>{isId ? "Tambah Agenda" : "Add Agenda"}</span>
           </button>
         )}
       </div>
@@ -468,7 +485,7 @@ export default function ItineraryPage() {
             onClick={fetchTrips}
             className="px-4 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors"
           >
-            Coba Lagi
+            {isId ? "Coba Lagi" : "Try Again"}
           </button>
         </div>
       ) : trips.length === 0 ? (
@@ -478,17 +495,19 @@ export default function ItineraryPage() {
             <Compass size={28} />
           </div>
           <h3 className="text-base font-bold text-[#1F2937] mb-1.5">
-            Belum Ada Perjalanan Tersimpan
+            {isId ? "Belum Ada Perjalanan Tersimpan" : "No Saved Trips Yet"}
           </h3>
           <p className="text-xs sm:text-sm text-[#6B7280] max-w-md mx-auto leading-relaxed mb-6">
-            Kamu belum memiliki perjalanan aktif. Buat perjalanan pertamamu terlebih dahulu agar dapat menyusun agenda aktivitas harian.
+            {isId
+              ? "Kamu belum memiliki perjalanan aktif. Buat perjalanan pertamamu terlebih dahulu agar dapat menyusun agenda aktivitas harian."
+              : "You don't have any active trips yet. Create your first trip so you can start planning your daily activities."}
           </p>
           <Link
             href="/dashboard/create-trip"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs"
           >
             <PlusCircle size={16} />
-            <span>Buat Perjalanan Sekarang</span>
+            <span>{isId ? "Buat Perjalanan Sekarang" : "Create Trip Now"}</span>
           </Link>
         </div>
       ) : (
@@ -500,7 +519,7 @@ export default function ItineraryPage() {
                 htmlFor="trip-select"
                 className="block text-[11px] font-bold text-[#6B7280] uppercase tracking-wider mb-1.5"
               >
-                Pilih Perjalanan Aktif
+                {isId ? "Pilih Perjalanan Aktif" : "Select Active Trip"}
               </label>
               <div className="relative">
                 <select
@@ -567,7 +586,7 @@ export default function ItineraryPage() {
                     : "bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-gray-50"
                 }`}
               >
-                Semua Tanggal ({itineraries.length})
+                {isId ? "Semua Tanggal" : "All Dates"} ({itineraries.length})
               </button>
 
               {availableDates.map((dateStr) => {
@@ -632,13 +651,15 @@ export default function ItineraryPage() {
             /* Itinerary Error State */
             <div className="bg-red-50 rounded-2xl border border-red-200 p-8 text-center max-w-lg mx-auto">
               <AlertCircle size={28} className="text-red-500 mx-auto mb-2" />
-              <h4 className="text-sm font-bold text-red-900 mb-1">Gagal Memuat Agenda</h4>
+              <h4 className="text-sm font-bold text-red-900 mb-1">
+                {isId ? "Gagal Memuat Agenda" : "Failed to Load Itinerary"}
+              </h4>
               <p className="text-xs text-red-700 mb-4">{itineraryError}</p>
               <button
                 onClick={() => fetchItineraries(selectedTrip.id)}
                 className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors"
               >
-                Coba Lagi
+                {isId ? "Coba Lagi" : "Try Again"}
               </button>
             </div>
           ) : itineraries.length === 0 ? (
@@ -648,11 +669,20 @@ export default function ItineraryPage() {
                 <Calendar size={24} />
               </div>
               <h3 className="text-base font-bold text-[#1F2937] mb-1">
-                Belum Ada Agenda Perjalanan
+                {isId ? "Belum Ada Agenda Perjalanan" : "No Trip Agenda Yet"}
               </h3>
               <p className="text-xs sm:text-sm text-[#6B7280] max-w-md mx-auto leading-relaxed mb-6">
-                Rencanakan waktu kedatangan, tempat menginap, kuliner, dan objek wisata yang ingin kamu kunjungi di{" "}
-                <span className="font-semibold text-[#1F2937]">{selectedTrip.destination}</span>.
+                {isId ? (
+                  <>
+                    Rencanakan waktu kedatangan, tempat menginap, kuliner, dan objek wisata yang ingin kamu kunjungi di{" "}
+                    <span className="font-semibold text-[#1F2937]">{selectedTrip.destination}</span>.
+                  </>
+                ) : (
+                  <>
+                    Plan your arrival time, accommodation, dining spots, and attractions to visit in{" "}
+                    <span className="font-semibold text-[#1F2937]">{selectedTrip.destination}</span>.
+                  </>
+                )}
               </p>
               <button
                 type="button"
@@ -660,7 +690,7 @@ export default function ItineraryPage() {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs"
               >
                 <Plus size={16} />
-                <span>Tambah Agenda Pertama</span>
+                <span>{isId ? "Tambah Agenda Pertama" : "Add First Agenda"}</span>
               </button>
             </div>
           ) : (
@@ -685,7 +715,7 @@ export default function ItineraryPage() {
                           {formattedDate}
                         </h3>
                         <span className="text-xs text-[#9CA3AF] font-medium">
-                          ({items.length} aktivitas)
+                          ({items.length} {isId ? "aktivitas" : items.length === 1 ? "activity" : "activities"})
                         </span>
                       </div>
 
@@ -695,7 +725,7 @@ export default function ItineraryPage() {
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#EA580C] hover:bg-orange-50 border border-transparent hover:border-orange-100 transition-colors self-start sm:self-auto"
                       >
                         <Plus size={14} />
-                        <span>Tambah di Tanggal Ini</span>
+                        <span>{isId ? "Tambah di Tanggal Ini" : "Add on This Date"}</span>
                       </button>
                     </div>
 
@@ -720,7 +750,7 @@ export default function ItineraryPage() {
                                 ) : (
                                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9CA3AF] bg-gray-100 px-2 py-1 rounded-lg">
                                     <Clock size={12} />
-                                    <span>Fleksibel</span>
+                                    <span>{isId ? "Fleksibel" : "Flexible"}</span>
                                   </span>
                                 )}
                               </div>
@@ -752,7 +782,7 @@ export default function ItineraryPage() {
                                 type="button"
                                 onClick={() => handleOpenEdit(item)}
                                 className="inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:text-[#EA580C] hover:bg-orange-50 transition-colors"
-                                title="Edit Agenda"
+                                title={isId ? "Edit Agenda" : "Edit Agenda"}
                               >
                                 <Edit2 size={14} />
                                 <span className="hidden sm:inline">Edit</span>
@@ -765,10 +795,10 @@ export default function ItineraryPage() {
                                   setDeleteError(null);
                                 }}
                                 className="inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:text-red-600 hover:bg-red-50 transition-colors"
-                                title="Hapus Agenda"
+                                title={isId ? "Hapus Agenda" : "Delete Agenda"}
                               >
                                 <Trash2 size={14} />
-                                <span className="hidden sm:inline">Hapus</span>
+                                <span className="hidden sm:inline">{isId ? "Hapus" : "Delete"}</span>
                               </button>
                             </div>
                           </div>
@@ -801,7 +831,13 @@ export default function ItineraryPage() {
                 </span>
                 <div>
                   <h3 className="font-bold text-base text-[#1F2937]">
-                    {editingItinerary ? "Edit Agenda Perjalanan" : "Tambah Agenda Baru"}
+                    {editingItinerary
+                      ? isId
+                        ? "Edit Agenda Perjalanan"
+                        : "Edit Trip Agenda"
+                      : isId
+                        ? "Tambah Agenda Baru"
+                        : "Add New Agenda"}
                   </h3>
                   <p className="text-[11px] text-[#6B7280]">
                     {selectedTrip.trip_name} ({selectedTrip.destination})
@@ -830,7 +866,7 @@ export default function ItineraryPage() {
               {/* Date Input */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Tanggal Agenda <span className="text-red-500">*</span>
+                  {isId ? "Tanggal Agenda" : "Agenda Date"} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="date"
@@ -842,15 +878,16 @@ export default function ItineraryPage() {
                   className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] transition-colors"
                 />
                 <p className="text-[11px] text-[#9CA3AF] mt-1">
-                  Rentang perjalanan: {formatDateShort(selectedTrip.start_date)} s/d{" "}
-                  {formatDateShort(selectedTrip.end_date)}
+                  {isId ? "Rentang perjalanan:" : "Trip range:"} {formatDateShort(selectedTrip.start_date)}{" "}
+                  {isId ? "s/d" : "to"} {formatDateShort(selectedTrip.end_date)}
                 </p>
               </div>
 
               {/* Time Input */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Waktu Aktivitas <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+                  {isId ? "Waktu Aktivitas" : "Activity Time"}{" "}
+                  <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                 </label>
                 <div className="relative">
                   <Clock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
@@ -862,20 +899,22 @@ export default function ItineraryPage() {
                   />
                 </div>
                 <p className="text-[11px] text-[#9CA3AF] mt-1">
-                  Biarkan kosong jika aktivitas bersifat fleksibel tanpa waktu spesifik.
+                  {isId
+                    ? "Biarkan kosong jika aktivitas bersifat fleksibel tanpa waktu spesifik."
+                    : "Leave blank if the activity has a flexible schedule without a specific time."}
                 </p>
               </div>
 
               {/* Activity Name */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Nama Aktivitas / Kegiatan <span className="text-red-500">*</span>
+                  {isId ? "Nama Aktivitas / Kegiatan" : "Activity Name"} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   value={formActivity}
                   onChange={(e) => setFormActivity(e.target.value)}
-                  placeholder="Contoh: Check-in Villa & Istirahat Siang"
+                  placeholder={isId ? "Contoh: Check-in Villa & Istirahat Siang" : "Example: Villa Check-in & Afternoon Rest"}
                   maxLength={255}
                   required
                   className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none focus:border-[#F97316] transition-colors"
@@ -885,12 +924,13 @@ export default function ItineraryPage() {
               {/* Location Input */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Lokasi Destinasi <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+                  {isId ? "Lokasi Destinasi" : "Location"}{" "}
+                  <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                 </label>
                 <LocationAutocomplete
                   value={formLocation}
                   onChange={setFormLocation}
-                  placeholder="Contoh: Seminyak, Bali atau Pantai Kuta"
+                  placeholder={isId ? "Contoh: Seminyak, Bali atau Pantai Kuta" : "Example: Seminyak, Bali or Kuta Beach"}
                   maxLength={255}
                 />
               </div>
@@ -898,12 +938,17 @@ export default function ItineraryPage() {
               {/* Description Input */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Catatan / Rincian <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+                  {isId ? "Catatan / Rincian" : "Notes / Details"}{" "}
+                  <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                 </label>
                 <textarea
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
-                  placeholder="Tambahkan catatan khusus, rincian reservasi, atau barang yang perlu dibawa..."
+                  placeholder={
+                    isId
+                      ? "Tambahkan catatan khusus, rincian reservasi, atau barang yang perlu dibawa..."
+                      : "Add special notes, reservation details, or items to bring..."
+                  }
                   rows={3}
                   className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none focus:border-[#F97316] transition-colors resize-none"
                 />
@@ -917,7 +962,7 @@ export default function ItineraryPage() {
                   disabled={isSubmitting}
                   className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors"
                 >
-                  Batal
+                  {isId ? "Batal" : "Cancel"}
                 </button>
                 <button
                   type="submit"
@@ -925,7 +970,15 @@ export default function ItineraryPage() {
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isSubmitting && <Loader2 size={15} className="animate-spin" />}
-                  <span>{isSubmitting ? "Menyimpan..." : "Simpan Agenda"}</span>
+                  <span>
+                    {isSubmitting
+                      ? isId
+                        ? "Menyimpan..."
+                        : "Saving..."
+                      : isId
+                        ? "Simpan Agenda"
+                        : "Save Agenda"}
+                  </span>
                 </button>
               </div>
             </form>
@@ -948,13 +1001,17 @@ export default function ItineraryPage() {
             </div>
 
             <div>
-              <h3 className="text-base font-bold text-[#1F2937]">Hapus Agenda Perjalanan?</h3>
+              <h3 className="text-base font-bold text-[#1F2937]">
+                {isId ? "Hapus Agenda Perjalanan?" : "Delete Trip Agenda?"}
+              </h3>
               <p className="text-xs sm:text-sm text-[#6B7280] mt-1.5 leading-relaxed">
-                Apakah kamu yakin ingin menghapus aktivitas{" "}
+                {isId ? "Apakah kamu yakin ingin menghapus aktivitas " : "Are you sure you want to delete activity "}
                 <span className="font-bold text-[#1F2937]">
                   &quot;{selectedItineraryForDelete.activity}&quot;
                 </span>
-                ? Tindakan ini akan menghapus data agenda dari database secara permanen.
+                {isId
+                  ? "? Tindakan ini akan menghapus data agenda dari database secara permanen."
+                  : "? This action will permanently delete the agenda item from the database."}
               </p>
             </div>
 
@@ -972,7 +1029,7 @@ export default function ItineraryPage() {
                 disabled={isDeleting}
                 className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors"
               >
-                Batal
+                {isId ? "Batal" : "Cancel"}
               </button>
               <button
                 type="button"
@@ -981,7 +1038,15 @@ export default function ItineraryPage() {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold transition-all shadow-xs disabled:opacity-50"
               >
                 {isDeleting && <Loader2 size={15} className="animate-spin" />}
-                <span>{isDeleting ? "Menghapus..." : "Ya, Hapus"}</span>
+                <span>
+                  {isDeleting
+                    ? isId
+                      ? "Menghapus..."
+                      : "Deleting..."
+                    : isId
+                      ? "Ya, Hapus"
+                      : "Yes, Delete"}
+                </span>
               </button>
             </div>
           </div>

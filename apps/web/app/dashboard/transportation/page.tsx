@@ -33,10 +33,13 @@ import type { Trip } from "@/lib/trips";
 import type { Transportation } from "@/lib/transportations";
 import type { MasterTransportationType } from "@/lib/admin-api";
 import { useToast } from "@/context/ToastContext";
+import { useLocale } from "@/context/LocaleContext";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
 
 export default function TransportationPage() {
   const { showToast } = useToast();
+  const { locale } = useLocale();
+  const isId = locale === "id";
 
   // Trips & Selected Trip state
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -85,7 +88,7 @@ export default function TransportationPage() {
       });
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
-        setTripsError(data.message || "Gagal memuat daftar perjalanan.");
+        setTripsError(data.message || (isId ? "Gagal memuat daftar perjalanan." : "Failed to load trip list."));
         setTrips([]);
       } else {
         const userTrips: Trip[] = data.data || [];
@@ -103,7 +106,7 @@ export default function TransportationPage() {
       }
     } catch (err) {
       console.error("[Fetch Trips Error]", err);
-      setTripsError("Tidak dapat terhubung ke server backend.");
+      setTripsError(isId ? "Tidak dapat terhubung ke server backend." : "Unable to connect to the backend server.");
     } finally {
       setIsLoadingTrips(false);
     }
@@ -153,14 +156,18 @@ export default function TransportationPage() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setTransportError(data.message || "Gagal memuat daftar transportasi.");
+        setTransportError(data.message || (isId ? "Gagal memuat daftar transportasi." : "Failed to load transportation list."));
         setTransportations([]);
       } else {
         setTransportations(data.data || []);
       }
     } catch (err) {
       console.error("[Fetch Transportations Error]", err);
-      setTransportError("Tidak dapat terhubung ke server saat memuat data transportasi.");
+      setTransportError(
+        isId
+          ? "Tidak dapat terhubung ke server saat memuat data transportasi."
+          : "Unable to connect to server while loading transportation data."
+      );
     } finally {
       setIsLoadingTransport(false);
     }
@@ -228,7 +235,7 @@ export default function TransportationPage() {
     try {
       const d = new Date(isoStr);
       if (isNaN(d.getTime())) return null;
-      return d.toLocaleDateString("id-ID", {
+      return d.toLocaleDateString(isId ? "id-ID" : "en-US", {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -244,7 +251,7 @@ export default function TransportationPage() {
     try {
       const cleanDate = dateStr.split("T")[0];
       const d = new Date(`${cleanDate}T00:00:00`);
-      return d.toLocaleDateString("id-ID", {
+      return d.toLocaleDateString(isId ? "id-ID" : "en-US", {
         day: "numeric",
         month: "short",
       });
@@ -325,7 +332,7 @@ export default function TransportationPage() {
     if (!selectedTrip) return;
 
     if (!formMasterTypeId && !formType.trim()) {
-      setFormError("Jenis transportasi wajib dipilih.");
+      setFormError(isId ? "Jenis transportasi wajib dipilih." : "Transportation type is required.");
       return;
     }
 
@@ -333,7 +340,11 @@ export default function TransportationPage() {
       const depDate = new Date(formDepTime);
       const arrDate = new Date(formArrTime);
       if (arrDate < depDate) {
-        setFormError("Waktu kedatangan tidak boleh lebih awal dari waktu keberangkatan.");
+        setFormError(
+          isId
+            ? "Waktu kedatangan tidak boleh lebih awal dari waktu keberangkatan."
+            : "Arrival time cannot be earlier than departure time."
+        );
         return;
       }
     }
@@ -366,11 +377,12 @@ export default function TransportationPage() {
 
         const data = await res.json();
         if (!res.ok || data.status !== "success") {
-          setFormError(data.message || "Gagal memperbarui transportasi.");
+          const msg = data.message || (isId ? "Gagal memperbarui transportasi." : "Failed to update transportation.");
+          setFormError(msg);
           showToast({
             type: "error",
-            title: "Gagal Memperbarui",
-            message: data.message || "Gagal memperbarui transportasi.",
+            title: isId ? "Gagal Memperbarui" : "Failed to Update",
+            message: msg,
             duration: 4000,
           });
           setIsSubmitting(false);
@@ -379,8 +391,10 @@ export default function TransportationPage() {
 
         showToast({
           type: "success",
-          title: "Transportasi Diperbarui!",
-          message: `Rincian transportasi "${payload.provider || payload.type}" berhasil diperbarui.`,
+          title: isId ? "Transportasi Diperbarui!" : "Transportation Updated!",
+          message: isId
+            ? `Rincian transportasi "${payload.provider || payload.type}" berhasil diperbarui.`
+            : `Transportation details "${payload.provider || payload.type}" updated successfully.`,
           duration: 3500,
         });
       } else {
@@ -396,11 +410,12 @@ export default function TransportationPage() {
 
         const data = await res.json();
         if (!res.ok || data.status !== "success") {
-          setFormError(data.message || "Gagal menambahkan transportasi.");
+          const msg = data.message || (isId ? "Gagal menambahkan transportasi." : "Failed to add transportation.");
+          setFormError(msg);
           showToast({
             type: "error",
-            title: "Gagal Menambahkan",
-            message: data.message || "Gagal menambahkan transportasi.",
+            title: isId ? "Gagal Menambahkan" : "Failed to Add",
+            message: msg,
             duration: 4000,
           });
           setIsSubmitting(false);
@@ -409,8 +424,10 @@ export default function TransportationPage() {
 
         showToast({
           type: "success",
-          title: "Transportasi Ditambahkan!",
-          message: `Transportasi "${payload.provider || payload.type}" berhasil dicatat ke perjalanan.`,
+          title: isId ? "Transportasi Ditambahkan!" : "Transportation Added!",
+          message: isId
+            ? `Transportasi "${payload.provider || payload.type}" berhasil dicatat ke perjalanan.`
+            : `Transportation "${payload.provider || payload.type}" recorded for this trip.`,
           duration: 3500,
         });
       }
@@ -428,11 +445,12 @@ export default function TransportationPage() {
       await fetchTransportations(selectedTrip.id);
     } catch (err) {
       console.error("[Submit Transportation Error]", err);
-      setFormError("Terjadi kesalahan jaringan saat menyimpan transportasi.");
+      const msg = isId ? "Terjadi kesalahan jaringan saat menyimpan transportasi." : "Network error while saving transportation.";
+      setFormError(msg);
       showToast({
         type: "error",
-        title: "Kesalahan Jaringan",
-        message: "Tidak dapat terhubung ke server saat menyimpan transportasi.",
+        title: isId ? "Kesalahan Jaringan" : "Network Error",
+        message: isId ? "Tidak dapat terhubung ke server saat menyimpan transportasi." : "Unable to connect to server while saving transportation.",
         duration: 4000,
       });
     } finally {
@@ -457,11 +475,12 @@ export default function TransportationPage() {
 
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
-        setDeleteError(data.message || "Gagal menghapus transportasi.");
+        const msg = data.message || (isId ? "Gagal menghapus transportasi." : "Failed to delete transportation.");
+        setDeleteError(msg);
         showToast({
           type: "error",
-          title: "Gagal Menghapus",
-          message: data.message || "Gagal menghapus transportasi.",
+          title: isId ? "Gagal Menghapus" : "Failed to Delete",
+          message: msg,
           duration: 4000,
         });
         setIsDeleting(false);
@@ -472,19 +491,21 @@ export default function TransportationPage() {
       setSelectedForDelete(null);
       showToast({
         type: "success",
-        title: "Transportasi Dihapus!",
-        message: `Rincian transportasi "${deletedTitle}" telah dihapus.`,
+        title: isId ? "Transportasi Dihapus!" : "Transportation Deleted!",
+        message: isId
+          ? `Rincian transportasi "${deletedTitle}" telah dihapus.`
+          : `Transportation details "${deletedTitle}" have been deleted.`,
         duration: 3500,
       });
 
       await fetchTransportations(selectedTrip.id);
     } catch (err) {
       console.error("[Delete Transportation Error]", err);
-      setDeleteError("Terjadi kesalahan jaringan saat menghapus transportasi.");
+      setDeleteError(isId ? "Terjadi kesalahan jaringan saat menghapus transportasi." : "Network error while deleting transportation.");
       showToast({
         type: "error",
-        title: "Kesalahan Jaringan",
-        message: "Tidak dapat terhubung ke server saat menghapus transportasi.",
+        title: isId ? "Kesalahan Jaringan" : "Network Error",
+        message: isId ? "Tidak dapat terhubung ke server saat menghapus transportasi." : "Unable to connect to server while deleting transportation.",
         duration: 4000,
       });
     } finally {
@@ -501,10 +522,12 @@ export default function TransportationPage() {
             <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
               <Plane size={20} />
             </span>
-            Transportation Management
+            {isId ? "Manajemen Transportasi" : "Transportation Management"}
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-1">
-            Simpan nomor tiket, jadwal keberangkatan, rute, dan rincian moda transportasi liburanmu.
+            {isId
+              ? "Simpan nomor tiket, jadwal keberangkatan, rute, dan rincian moda transportasi liburanmu."
+              : "Save ticket numbers, departure schedules, routes, and holiday transportation details."}
           </p>
         </div>
 
@@ -515,7 +538,7 @@ export default function TransportationPage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-semibold text-xs sm:text-sm transition-all shadow-xs self-start sm:self-center"
           >
             <Plus size={16} />
-            <span>Tambah Transportasi</span>
+            <span>{isId ? "Tambah Transportasi" : "Add Transportation"}</span>
           </button>
         )}
       </div>
@@ -537,7 +560,7 @@ export default function TransportationPage() {
             onClick={fetchTrips}
             className="px-4 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors"
           >
-            Coba Lagi
+            {isId ? "Coba Lagi" : "Try Again"}
           </button>
         </div>
       ) : trips.length === 0 ? (
@@ -547,17 +570,19 @@ export default function TransportationPage() {
             <Compass size={28} />
           </div>
           <h3 className="text-base font-bold text-[#1F2937] mb-1.5">
-            Belum Ada Perjalanan Tersimpan
+            {isId ? "Belum Ada Perjalanan Tersimpan" : "No Saved Trips Yet"}
           </h3>
           <p className="text-xs sm:text-sm text-[#6B7280] max-w-md mx-auto leading-relaxed mb-6">
-            Kamu belum memiliki perjalanan aktif. Buat perjalanan pertamamu terlebih dahulu agar dapat mengelola tiket penerbangan, kereta, dan armada transportasi lainnya.
+            {isId
+              ? "Kamu belum memiliki perjalanan aktif. Buat perjalanan pertamamu terlebih dahulu agar dapat mengelola tiket penerbangan, kereta, dan armada transportasi lainnya."
+              : "You don't have any active trips yet. Create your first trip to manage flight tickets, trains, and other transportation."}
           </p>
           <Link
             href="/dashboard/create-trip"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs"
           >
             <PlusCircle size={16} />
-            <span>Buat Perjalanan Sekarang</span>
+            <span>{isId ? "Buat Perjalanan Sekarang" : "Create Trip Now"}</span>
           </Link>
         </div>
       ) : (
@@ -569,7 +594,7 @@ export default function TransportationPage() {
                 htmlFor="trip-select"
                 className="block text-[11px] font-bold text-[#6B7280] uppercase tracking-wider mb-1.5"
               >
-                Pilih Perjalanan Aktif
+                {isId ? "Pilih Perjalanan Aktif" : "Select Active Trip"}
               </label>
               <div className="relative">
                 <select
@@ -635,7 +660,7 @@ export default function TransportationPage() {
               }`}
             >
               <Navigation size={14} className={selectedTypeFilter === "all" ? "text-[#F97316]" : "text-gray-400"} />
-              <span>Semua Moda</span>
+              <span>{isId ? "Semua Moda" : "All Modes"}</span>
               <span
                 className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                   selectedTypeFilter === "all" ? "bg-[#EA580C] text-white" : "bg-gray-100 text-gray-600"
@@ -708,13 +733,15 @@ export default function TransportationPage() {
             /* Error State */
             <div className="bg-red-50 rounded-2xl border border-red-200 p-8 text-center max-w-lg mx-auto">
               <AlertCircle size={28} className="text-red-500 mx-auto mb-2" />
-              <h4 className="text-sm font-bold text-red-900 mb-1">Gagal Memuat Transportasi</h4>
+              <h4 className="text-sm font-bold text-red-900 mb-1">
+                {isId ? "Gagal Memuat Transportasi" : "Failed to Load Transportation"}
+              </h4>
               <p className="text-xs text-red-700 mb-4">{transportError}</p>
               <button
                 onClick={() => fetchTransportations(selectedTrip.id)}
                 className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors"
               >
-                Coba Lagi
+                {isId ? "Coba Lagi" : "Try Again"}
               </button>
             </div>
           ) : filteredTransportations.length === 0 ? (
@@ -725,13 +752,21 @@ export default function TransportationPage() {
               </div>
               <h3 className="text-base font-bold text-[#1F2937] mb-1">
                 {selectedTypeFilter === "all"
-                  ? "Belum Ada Transportasi Tercatat"
-                  : `Tidak Ada Moda ${getTypeMeta(selectedTypeFilter).label}`}
+                  ? isId
+                    ? "Belum Ada Transportasi Tercatat"
+                    : "No Transportation Recorded Yet"
+                  : isId
+                    ? `Tidak Ada Moda ${getTypeMeta(selectedTypeFilter).label}`
+                    : `No ${getTypeMeta(selectedTypeFilter).label} Recorded`}
               </h3>
               <p className="text-xs sm:text-sm text-[#6B7280] max-w-md mx-auto leading-relaxed mb-6">
                 {selectedTypeFilter === "all"
-                  ? "Catat nomor tiket penerbangan, kereta api, mobil sewaan, atau shuttle bus untuk liburan ini agar seluruh persiapan perjalanan tersimpan rapi."
-                  : `Belum ada rincian transportasi untuk kategori ${getTypeMeta(selectedTypeFilter).label.toLowerCase()} pada perjalanan ini.`}
+                  ? isId
+                    ? "Catat nomor tiket penerbangan, kereta api, mobil sewaan, atau shuttle bus untuk liburan ini agar seluruh persiapan perjalanan tersimpan rapi."
+                    : "Record flight ticket numbers, trains, rental cars, or shuttle buses for this holiday so all your travel plans stay organized."
+                  : isId
+                    ? `Belum ada rincian transportasi untuk kategori ${getTypeMeta(selectedTypeFilter).label.toLowerCase()} pada perjalanan ini.`
+                    : `No transportation details recorded for ${getTypeMeta(selectedTypeFilter).label.toLowerCase()} on this trip yet.`}
               </p>
               <button
                 type="button"
@@ -739,7 +774,7 @@ export default function TransportationPage() {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs"
               >
                 <Plus size={16} />
-                <span>Tambah Transportasi Pertama</span>
+                <span>{isId ? "Tambah Transportasi Pertama" : "Add First Transportation"}</span>
               </button>
             </div>
           ) : (
@@ -771,7 +806,7 @@ export default function TransportationPage() {
                             type="button"
                             onClick={() => handleOpenEdit(item)}
                             className="p-1.5 text-gray-400 hover:text-[#EA580C] hover:bg-orange-50 rounded-lg transition-colors"
-                            title="Edit Transportasi"
+                            title={isId ? "Edit Transportasi" : "Edit Transportation"}
                           >
                             <Edit2 size={14} />
                           </button>
@@ -782,7 +817,7 @@ export default function TransportationPage() {
                               setDeleteError(null);
                             }}
                             className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            title="Hapus Transportasi"
+                            title={isId ? "Hapus Transportasi" : "Delete Transportation"}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -797,11 +832,11 @@ export default function TransportationPage() {
                         {(item.departure || item.destination) && (
                           <div className="mt-1 flex items-center gap-1.5 text-xs text-[#4B5563] font-medium">
                             <span className="truncate max-w-[120px] sm:max-w-[150px]">
-                              {item.departure || "Asal"}
+                              {item.departure || (isId ? "Asal" : "Origin")}
                             </span>
                             <ArrowRight size={13} className="text-[#F97316] shrink-0" />
                             <span className="truncate max-w-[120px] sm:max-w-[150px]">
-                              {item.destination || "Tujuan"}
+                              {item.destination || (isId ? "Tujuan" : "Destination")}
                             </span>
                           </div>
                         )}
@@ -811,10 +846,10 @@ export default function TransportationPage() {
                       <div className="grid grid-cols-2 gap-2 p-3 rounded-xl bg-[#FAFAFA] border border-gray-100 text-xs">
                         <div>
                           <span className="text-[10px] font-bold text-[#9CA3AF] uppercase block mb-0.5">
-                            Keberangkatan
+                            {isId ? "Keberangkatan" : "Departure"}
                           </span>
                           <span className="font-semibold text-[#1F2937] block leading-tight">
-                            {depFormatted || "Fleksibel"}
+                            {depFormatted || (isId ? "Fleksibel" : "Flexible")}
                           </span>
                           {item.departure && (
                             <span className="text-[11px] text-[#6B7280] truncate block mt-0.5">
@@ -825,10 +860,10 @@ export default function TransportationPage() {
 
                         <div>
                           <span className="text-[10px] font-bold text-[#9CA3AF] uppercase block mb-0.5">
-                            Kedatangan / Tiba
+                            {isId ? "Kedatangan / Tiba" : "Arrival"}
                           </span>
                           <span className="font-semibold text-[#1F2937] block leading-tight">
-                            {arrFormatted || "Menyesuaikan"}
+                            {arrFormatted || (isId ? "Menyesuaikan" : "TBD")}
                           </span>
                           {item.destination && (
                             <span className="text-[11px] text-[#6B7280] truncate block mt-0.5">
@@ -871,7 +906,13 @@ export default function TransportationPage() {
                 </span>
                 <div>
                   <h3 className="font-bold text-base text-[#1F2937]">
-                    {editingTransport ? "Edit Rincian Transportasi" : "Tambah Transportasi Baru"}
+                    {editingTransport
+                      ? isId
+                        ? "Edit Rincian Transportasi"
+                        : "Edit Transportation Details"
+                      : isId
+                        ? "Tambah Transportasi Baru"
+                        : "Add New Transportation"}
                   </h3>
                   <p className="text-[11px] text-[#6B7280]">
                     {selectedTrip.trip_name} ({selectedTrip.destination})
@@ -900,7 +941,7 @@ export default function TransportationPage() {
               {/* Transportation Type Select */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Jenis Moda Transportasi <span className="text-red-500">*</span>
+                  {isId ? "Jenis Moda Transportasi" : "Transportation Mode"} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <select
@@ -917,14 +958,14 @@ export default function TransportationPage() {
                     className="w-full appearance-none px-3.5 py-2.5 bg-white border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#F97316] transition-colors cursor-pointer"
                   >
                     <option value="" disabled>
-                      -- Pilih Jenis Moda Transportasi --
+                      {isId ? "-- Pilih Jenis Moda Transportasi --" : "-- Select Transportation Mode --"}
                     </option>
                     {/* If editing an existing item whose master is inactive, keep displaying it */}
                     {editingTransport &&
                       editingTransport.master_transportation_type_id &&
                       !masterTypes.some((m) => m.id === editingTransport.master_transportation_type_id) && (
                         <option value={String(editingTransport.master_transportation_type_id)}>
-                          {editingTransport.master_type_name || editingTransport.type} (Nonaktif)
+                          {editingTransport.master_type_name || editingTransport.type} ({isId ? "Nonaktif" : "Inactive"})
                         </option>
                       )}
                     {masterTypes.map((mt) => (
@@ -943,14 +984,18 @@ export default function TransportationPage() {
               {/* Provider / Fleet Name */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Armada / Maskapai / Nama Penyedia{" "}
-                  <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+                  {isId ? "Armada / Maskapai / Nama Penyedia" : "Carrier / Airline / Provider"}{" "}
+                  <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                 </label>
                 <input
                   type="text"
                   value={formProvider}
                   onChange={(e) => setFormProvider(e.target.value)}
-                  placeholder="Contoh: Garuda Indonesia GA 402, KAI Argo Wilis, Rental Avanza"
+                  placeholder={
+                    isId
+                      ? "Contoh: Garuda Indonesia GA 402, KAI Argo Wilis, Rental Avanza"
+                      : "Example: Garuda Indonesia GA 402, Express Train, Car Rental"
+                  }
                   maxLength={255}
                   className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none focus:border-[#F97316] transition-colors"
                 />
@@ -960,26 +1005,26 @@ export default function TransportationPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                    Lokasi Keberangkatan (Asal){" "}
-                    <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+                    {isId ? "Lokasi Keberangkatan (Asal)" : "Departure Location (Origin)"}{" "}
+                    <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                   </label>
                   <LocationAutocomplete
                     value={formDeparture}
                     onChange={setFormDeparture}
-                    placeholder="Contoh: Jakarta (CGK) / Gambir"
+                    placeholder={isId ? "Contoh: Jakarta (CGK) / Gambir" : "Example: Jakarta (CGK) / Central Station"}
                     maxLength={255}
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                    Lokasi Kedatangan (Tujuan){" "}
-                    <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+                    {isId ? "Lokasi Kedatangan (Tujuan)" : "Arrival Location (Destination)"}{" "}
+                    <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                   </label>
                   <LocationAutocomplete
                     value={formDestination}
                     onChange={setFormDestination}
-                    placeholder="Contoh: Bali (DPS) / Tugu"
+                    placeholder={isId ? "Contoh: Bali (DPS) / Tugu" : "Example: Bali (DPS) / Main Station"}
                     maxLength={255}
                   />
                 </div>
@@ -989,8 +1034,8 @@ export default function TransportationPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                    Jadwal Berangkat{" "}
-                    <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+                    {isId ? "Jadwal Berangkat" : "Departure Time"}{" "}
+                    <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                   </label>
                   <input
                     type="datetime-local"
@@ -1002,8 +1047,8 @@ export default function TransportationPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                    Perkiraan Tiba{" "}
-                    <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+                    {isId ? "Perkiraan Tiba" : "Estimated Arrival"}{" "}
+                    <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                   </label>
                   <input
                     type="datetime-local"
@@ -1017,13 +1062,17 @@ export default function TransportationPage() {
               {/* Description / Notes */}
               <div>
                 <label className="block text-xs font-bold text-[#374151] mb-1.5">
-                  Rincian Tambahan / Kode Booking / Kontak Driver{" "}
-                  <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+                  {isId ? "Rincian Tambahan / Kode Booking / Kontak Driver" : "Additional Details / Booking Code / Driver Contact"}{" "}
+                  <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                 </label>
                 <textarea
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
-                  placeholder="Tambahkan kode booking tiket, gate terminal bandara, kontak driver atau rincian penting lainnya..."
+                  placeholder={
+                    isId
+                      ? "Tambahkan kode booking tiket, gate terminal bandara, kontak driver atau rincian penting lainnya..."
+                      : "Add booking code, airport terminal gate, driver contact, or other important details..."
+                  }
                   rows={3}
                   maxLength={1000}
                   className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none focus:border-[#F97316] transition-colors resize-none"
@@ -1038,7 +1087,7 @@ export default function TransportationPage() {
                   disabled={isSubmitting}
                   className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors"
                 >
-                  Batal
+                  {isId ? "Batal" : "Cancel"}
                 </button>
                 <button
                   type="submit"
@@ -1046,7 +1095,15 @@ export default function TransportationPage() {
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs disabled:opacity-50"
                 >
                   {isSubmitting && <Loader2 size={15} className="animate-spin" />}
-                  <span>{isSubmitting ? "Menyimpan..." : "Simpan Transportasi"}</span>
+                  <span>
+                    {isSubmitting
+                      ? isId
+                        ? "Menyimpan..."
+                        : "Saving..."
+                      : isId
+                        ? "Simpan Transportasi"
+                        : "Save Transportation"}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1069,13 +1126,17 @@ export default function TransportationPage() {
             </div>
 
             <div>
-              <h3 className="text-base font-bold text-[#1F2937]">Hapus Rincian Transportasi?</h3>
+              <h3 className="text-base font-bold text-[#1F2937]">
+                {isId ? "Hapus Rincian Transportasi?" : "Delete Transportation Details?"}
+              </h3>
               <p className="text-xs sm:text-sm text-[#6B7280] mt-1.5 leading-relaxed">
-                Apakah kamu yakin ingin menghapus data transportasi{" "}
+                {isId ? "Apakah kamu yakin ingin menghapus data transportasi " : "Are you sure you want to delete transportation "}
                 <span className="font-bold text-[#1F2937]">
                   &quot;{selectedForDelete.provider || selectedForDelete.type}&quot;
                 </span>
-                ? Tindakan ini akan menghapus data tiket/armada dari database secara permanen.
+                {isId
+                  ? "? Tindakan ini akan menghapus data tiket/armada dari database secara permanen."
+                  : "? This action will permanently delete the ticket/transport entry from the database."}
               </p>
             </div>
 
@@ -1093,7 +1154,7 @@ export default function TransportationPage() {
                 disabled={isDeleting}
                 className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors"
               >
-                Batal
+                {isId ? "Batal" : "Cancel"}
               </button>
               <button
                 type="button"
@@ -1102,7 +1163,15 @@ export default function TransportationPage() {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold transition-all shadow-xs disabled:opacity-50"
               >
                 {isDeleting && <Loader2 size={15} className="animate-spin" />}
-                <span>{isDeleting ? "Menghapus..." : "Ya, Hapus"}</span>
+                <span>
+                  {isDeleting
+                    ? isId
+                      ? "Menghapus..."
+                      : "Deleting..."
+                    : isId
+                      ? "Ya, Hapus"
+                      : "Yes, Delete"}
+                </span>
               </button>
             </div>
           </div>

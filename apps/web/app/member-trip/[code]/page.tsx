@@ -134,7 +134,12 @@ function MemberTripContent() {
 
         const authJson = await authRes.json();
         if (!authRes.ok || authJson.status !== "success") {
-          setAuthError(authJson.message || "Kode akses tidak valid atau tidak aktif.");
+          setAuthError(
+            authJson.message ||
+              (locale === "id"
+                ? "Kode akses tidak valid atau tidak aktif."
+                : "Access code is invalid or inactive.")
+          );
           setIsLoading(false);
           return;
         }
@@ -147,8 +152,12 @@ function MemberTripContent() {
         setAuthError(
           tripJson.message ||
             (isTripUuid
-              ? "Sesi Admin tidak valid atau Anda tidak memiliki akses ke perjalanan ini."
-              : "Gagal memuat informasi perjalanan.")
+              ? locale === "id"
+                ? "Sesi Admin tidak valid atau Anda tidak memiliki akses ke perjalanan ini."
+                : "Invalid Admin session or you do not have access to this trip."
+              : locale === "id"
+              ? "Gagal memuat informasi perjalanan."
+              : "Failed to load trip information.")
         );
         setIsLoading(false);
         return;
@@ -189,7 +198,11 @@ function MemberTripContent() {
       }
     } catch (err) {
       console.error("[Member Page Load Error]", err);
-      setAuthError("Gagal menghubungkan ke server. Silakan muat ulang halaman.");
+      setAuthError(
+        locale === "id"
+          ? "Gagal menghubungkan ke server. Silakan muat ulang halaman."
+          : "Failed to connect to the server. Please reload the page."
+      );
     } finally {
       setIsLoading(false);
     }
@@ -252,15 +265,22 @@ function MemberTripContent() {
       if (res.status === 404) {
         showToast({
           type: "error",
-          title: "Item Tidak Tersedia",
-          message: "Item checklist ini sudah tidak ada atau telah dihapus oleh Admin.",
+          title: locale === "id" ? "Item Tidak Tersedia" : "Item Unavailable",
+          message:
+            locale === "id"
+              ? "Item checklist ini sudah tidak ada atau telah dihapus oleh Admin."
+              : "This checklist item no longer exists or has been removed by the Admin.",
         });
         await loadChecklistsOnly();
       } else if (!res.ok || data.status !== "success") {
         showToast({
           type: "error",
-          title: "Gagal Mengubah Status",
-          message: data.message || "Gagal memperbarui status checklist.",
+          title: locale === "id" ? "Gagal Mengubah Status" : "Failed to Update Status",
+          message:
+            data.message ||
+            (locale === "id"
+              ? "Gagal memperbarui status checklist."
+              : "Failed to update checklist status."),
         });
         await loadChecklistsOnly();
       }
@@ -268,8 +288,11 @@ function MemberTripContent() {
       console.error("[Toggle Checklist Error]", err);
       showToast({
         type: "error",
-        title: "Gangguan Jaringan",
-        message: "Terjadi kesalahan saat menghubungi server.",
+        title: locale === "id" ? "Gangguan Jaringan" : "Network Error",
+        message:
+          locale === "id"
+            ? "Terjadi kesalahan saat menghubungi server."
+            : "An error occurred while contacting the server.",
       });
       await loadChecklistsOnly();
     } finally {
@@ -318,11 +341,17 @@ function MemberTripContent() {
     e.preventDefault();
     const trimmed = newChecklistItem.trim();
     if (!trimmed) {
-      setChecklistError("Nama item checklist wajib diisi.");
+      setChecklistError(
+        locale === "id" ? "Nama item checklist wajib diisi." : "Checklist item name is required."
+      );
       return;
     }
     if (trimmed.length > 255) {
-      setChecklistError("Nama item checklist maksimal 255 karakter.");
+      setChecklistError(
+        locale === "id"
+          ? "Nama item checklist maksimal 255 karakter."
+          : "Checklist item name must be at most 255 characters."
+      );
       return;
     }
 
@@ -331,7 +360,11 @@ function MemberTripContent() {
       (checklistsData?.items?.filter((i) => i.source === "personal").length ?? 0);
 
     if (currentPersonal >= 5) {
-      setChecklistError("Batas maksimal 5 checklist pribadi telah tercapai.");
+      setChecklistError(
+        locale === "id"
+          ? "Batas maksimal 5 checklist pribadi telah tercapai."
+          : "Maximum limit of 5 personal checklist items has been reached."
+      );
       return;
     }
 
@@ -347,23 +380,37 @@ function MemberTripContent() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setChecklistError(data.message || "Gagal menambahkan checklist pribadi.");
+        setChecklistError(
+          data.message ||
+            (locale === "id"
+              ? "Gagal menambahkan checklist pribadi."
+              : "Failed to add personal checklist item.")
+        );
         showToast({
           type: "error",
-          title: "Gagal Menambahkan",
-          message: data.message || "Gagal menambahkan checklist.",
+          title: locale === "id" ? "Gagal Menambahkan" : "Failed to Add",
+          message:
+            data.message ||
+            (locale === "id" ? "Gagal menambahkan checklist." : "Failed to add checklist."),
         });
       } else {
         setNewChecklistItem("");
         showToast({
           type: "success",
-          title: "Checklist Ditambahkan",
-          message: `Item "${trimmed}" berhasil ditambahkan ke checklist pribadi.`,
+          title: locale === "id" ? "Checklist Ditambahkan" : "Checklist Added",
+          message:
+            locale === "id"
+              ? `Item "${trimmed}" berhasil ditambahkan ke checklist pribadi.`
+              : `Item "${trimmed}" was added to your personal checklist.`,
         });
         await loadChecklistsOnly();
       }
     } catch (err) {
-      setChecklistError("Terjadi gangguan koneksi ke server.");
+      setChecklistError(
+        locale === "id"
+          ? "Terjadi gangguan koneksi ke server."
+          : "Connection error while reaching the server."
+      );
     } finally {
       setIsAddingChecklist(false);
     }
@@ -377,14 +424,21 @@ function MemberTripContent() {
       if (!res.ok || data.status !== "success") {
         showToast({
           type: "error",
-          title: "Gagal Menghapus",
-          message: data.message || "Gagal menghapus item checklist pribadi.",
+          title: locale === "id" ? "Gagal Menghapus" : "Failed to Delete",
+          message:
+            data.message ||
+            (locale === "id"
+              ? "Gagal menghapus item checklist pribadi."
+              : "Failed to delete personal checklist item."),
         });
       } else {
         showToast({
           type: "success",
-          title: "Checklist Dihapus",
-          message: `Item "${name}" berhasil dihapus.`,
+          title: locale === "id" ? "Checklist Dihapus" : "Checklist Deleted",
+          message:
+            locale === "id"
+              ? `Item "${name}" berhasil dihapus.`
+              : `Item "${name}" has been deleted.`,
         });
         await loadChecklistsOnly();
       }
@@ -392,8 +446,11 @@ function MemberTripContent() {
       console.error(err);
       showToast({
         type: "error",
-        title: "Kesalahan Jaringan",
-        message: "Terjadi kesalahan saat menghubungi server.",
+        title: locale === "id" ? "Kesalahan Jaringan" : "Network Error",
+        message:
+          locale === "id"
+            ? "Terjadi kesalahan saat menghubungi server."
+            : "An error occurred while contacting the server.",
       });
     }
   };
@@ -429,20 +486,30 @@ function MemberTripContent() {
     e.preventDefault();
     const trimmed = expenseDesc.trim();
     if (!trimmed) {
-      setExpenseError("Deskripsi pengeluaran wajib diisi.");
+      setExpenseError(
+        locale === "id" ? "Deskripsi pengeluaran wajib diisi." : "Expense description is required."
+      );
       return;
     }
     if (!expenseCategoryId) {
-      setExpenseError("Pilih kategori anggaran.");
+      setExpenseError(
+        locale === "id" ? "Pilih kategori anggaran." : "Please select a budget category."
+      );
       return;
     }
     const num = Number(expenseAmount);
     if (isNaN(num) || num <= 0) {
-      setExpenseError("Nominal pengeluaran harus lebih dari 0.");
+      setExpenseError(
+        locale === "id"
+          ? "Nominal pengeluaran harus lebih dari 0."
+          : "Expense amount must be greater than 0."
+      );
       return;
     }
     if (!expenseDate) {
-      setExpenseError("Tanggal pengeluaran wajib diisi.");
+      setExpenseError(
+        locale === "id" ? "Tanggal pengeluaran wajib diisi." : "Expense date is required."
+      );
       return;
     }
 
@@ -463,21 +530,29 @@ function MemberTripContent() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setExpenseError(data.message || "Gagal mencatat pengeluaran.");
+        setExpenseError(
+          data.message ||
+            (locale === "id" ? "Gagal mencatat pengeluaran." : "Failed to record expense.")
+        );
       } else {
         setExpenseDesc("");
         setExpenseAmount("");
         setExpenseDate("");
         showToast({
           type: "success",
-          title: "Pengeluaran Dicatat",
-          message: `Rp ${num.toLocaleString("id-ID")} berhasil dicatat ke pengeluaran pribadimu.`,
+          title: locale === "id" ? "Pengeluaran Dicatat" : "Expense Recorded",
+          message:
+            locale === "id"
+              ? `${formatCurrency(num)} berhasil dicatat ke pengeluaran pribadimu.`
+              : `${formatCurrency(num)} has been recorded to your personal expenses.`,
         });
         loadExpensesOnly();
         loadTripDataOnly();
       }
     } catch (err) {
-      setExpenseError("Terjadi gangguan koneksi.");
+      setExpenseError(
+        locale === "id" ? "Terjadi gangguan koneksi." : "A connection error occurred."
+      );
     } finally {
       setIsAddingExpense(false);
     }
@@ -490,8 +565,11 @@ function MemberTripContent() {
       if (res.ok) {
         showToast({
           type: "success",
-          title: "Pengeluaran Dihapus",
-          message: `Pengeluaran "${desc}" berhasil dihapus.`,
+          title: locale === "id" ? "Pengeluaran Dihapus" : "Expense Deleted",
+          message:
+            locale === "id"
+              ? `Pengeluaran "${desc}" berhasil dihapus.`
+              : `Expense "${desc}" has been deleted.`,
         });
         loadExpensesOnly();
         loadTripDataOnly();
@@ -501,13 +579,7 @@ function MemberTripContent() {
     }
   };
 
-  const formatRupiah = (val: number) => {
-    return new Intl.NumberFormat("id-ID", {
-      style: "currency",
-      currency: "IDR",
-      maximumFractionDigits: 0,
-    }).format(val);
-  };
+  const formatRupiah = (val: number) => formatCurrency(val);
 
   const getTransportIcon = (type: string) => {
     const t = type.toLowerCase();
@@ -530,7 +602,7 @@ function MemberTripContent() {
       const d = new Date(trimmed);
       if (isNaN(d.getTime())) return val;
 
-      const dateStr = d.toLocaleDateString("id-ID", {
+      const dateStr = formatDate(d, {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -588,14 +660,28 @@ function MemberTripContent() {
           <Loader2 size={32} className="animate-spin" />
         </div>
         <h2 className="text-xl font-bold text-[#1F2937] mb-1">
-          {isTripUuid ? "Memuat Rencana Perjalanan..." : "Memverifikasi Akses Member..."}
+          {isTripUuid
+            ? locale === "id"
+              ? "Memuat Rencana Perjalanan..."
+              : "Loading Trip Plan..."
+            : locale === "id"
+            ? "Memverifikasi Akses Member..."
+            : "Verifying Member Access..."}
         </h2>
         <p className="text-sm text-[#6B7280] max-w-sm">
           {isTripUuid ? (
-            "Menyiapkan rencana perjalanan liburan dan checklist pribadimu."
-          ) : (
+            locale === "id" ? (
+              "Menyiapkan rencana perjalanan liburan dan checklist pribadimu."
+            ) : (
+              "Preparing your holiday itinerary and personal checklist."
+            )
+          ) : locale === "id" ? (
             <>
               Menyiapkan rencana perjalanan liburanmu dengan kode <span className="font-mono font-bold text-[#EA580C]">{code}</span>.
+            </>
+          ) : (
+            <>
+              Preparing your holiday itinerary with access code <span className="font-mono font-bold text-[#EA580C]">{code}</span>.
             </>
           )}
         </p>
@@ -610,26 +696,38 @@ function MemberTripContent() {
         <div className="w-16 h-16 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center text-red-500 mb-4 shadow-xs">
           <AlertCircle size={32} />
         </div>
-        <h2 className="text-2xl font-bold text-[#1F2937] mb-2">Akses Tidak Ditemukan</h2>
+        <h2 className="text-2xl font-bold text-[#1F2937] mb-2">
+          {locale === "id" ? "Akses Tidak Ditemukan" : "Access Not Found"}
+        </h2>
         <p className="text-sm text-[#6B7280] max-w-md mb-6 leading-relaxed">
           {authError ||
             (isTripUuid
-              ? "Data perjalanan tidak ditemukan atau Anda tidak memiliki izin untuk mengakses trip ini."
-              : "Kode akses perjalanan tidak valid atau telah dinonaktifkan oleh pemilik trip.")}
+              ? locale === "id"
+                ? "Data perjalanan tidak ditemukan atau Anda tidak memiliki izin untuk mengakses trip ini."
+                : "Trip data was not found or you do not have permission to access this trip."
+              : locale === "id"
+              ? "Kode akses perjalanan tidak valid atau telah dinonaktifkan oleh pemilik trip."
+              : "The trip access code is invalid or has been deactivated by the trip owner.")}
         </p>
         <div className="flex flex-col sm:flex-row items-center gap-3">
           <Link
             href={isTripUuid ? "/dashboard/checklist" : "/"}
             className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold transition-colors shadow-xs"
           >
-            {isTripUuid ? "Kembali ke Master Checklist" : "Kembali ke Landing Page"}
+            {isTripUuid
+              ? locale === "id"
+                ? "Kembali ke Master Checklist"
+                : "Back to Master Checklist"
+              : locale === "id"
+              ? "Kembali ke Landing Page"
+              : "Back to Landing Page"}
           </Link>
           <button
             type="button"
             onClick={loadAllData}
             className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white border border-[#E5E7EB] hover:bg-gray-50 text-[#374151] text-xs font-semibold transition-colors cursor-pointer"
           >
-            Coba Lagi
+            {locale === "id" ? "Coba Lagi" : "Try Again"}
           </button>
         </div>
       </div>
@@ -664,23 +762,23 @@ function MemberTripContent() {
                 <Link
                   href={`/dashboard/checklist?tripId=${encodeURIComponent(trip.id)}`}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-gray-800 text-[#EA580C] dark:text-orange-400 border border-orange-200 dark:border-gray-700 hover:bg-orange-50 dark:hover:bg-gray-700 transition-colors shadow-2xs"
-                  title="Kembali ke master checklist pengelola trip"
+                  title={locale === "id" ? "Kembali ke master checklist pengelola trip" : "Back to trip organizer master checklist"}
                 >
                   <ShieldCheck size={14} />
-                  <span className="hidden sm:inline">Master Checklist Admin</span>
+                  <span className="hidden sm:inline">{locale === "id" ? "Master Checklist Admin" : "Admin Checklist Master"}</span>
                 </Link>
 
                 <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/40 border border-orange-200/60 dark:border-orange-900/40">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   <span className="text-xs font-semibold text-orange-950 dark:text-orange-300">
-                    Mode Admin: <span className="font-bold text-[#EA580C] dark:text-orange-400">{member.name}</span>
+                    {locale === "id" ? "Mode Admin:" : "Admin Mode:"} <span className="font-bold text-[#EA580C] dark:text-orange-400">{member.name}</span>
                   </span>
                 </div>
 
                 <Link
                   href="/dashboard"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] dark:text-gray-300 hover:text-[#1F2937] dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 border border-[#E5E7EB] dark:border-gray-700 transition-colors"
-                  title="Kembali ke Dashboard Utama"
+                  title={locale === "id" ? "Kembali ke Dashboard Utama" : "Back to Main Dashboard"}
                 >
                   <span className="hidden sm:inline">Dashboard</span>
                 </Link>
@@ -690,7 +788,7 @@ function MemberTripContent() {
                 <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/40 border border-orange-200/60 dark:border-orange-900/40">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   <span className="text-xs font-semibold text-orange-950 dark:text-orange-300">
-                    Mode Member: <span className="font-bold text-[#EA580C] dark:text-orange-400">{member.name}</span>
+                    {locale === "id" ? "Mode Member:" : "Member Mode:"} <span className="font-bold text-[#EA580C] dark:text-orange-400">{member.name}</span>
                   </span>
                 </div>
 
@@ -698,7 +796,7 @@ function MemberTripContent() {
                   type="button"
                   onClick={handleLogout}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 border border-[#E5E7EB] dark:border-gray-700 transition-colors cursor-pointer"
-                  title="Keluar dari mode member"
+                  title={locale === "id" ? "Keluar dari mode member" : "Exit member mode"}
                 >
                   <LogOut size={13} />
                   <span className="hidden sm:inline">{locale === "id" ? "Ganti Kode" : "Change Code"}</span>
@@ -715,12 +813,12 @@ function MemberTripContent() {
           <div className="relative z-10 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 dark:bg-gray-800/80 text-[#C2410C] dark:text-orange-400 text-xs font-bold shadow-2xs mb-3 border border-orange-200 dark:border-gray-700">
               <Sparkles size={13} className="text-[#F97316]" />
-              <span>Personal Holiday Access</span>
+              <span>{locale === "id" ? "Akses Liburan Pribadi" : "Personal Holiday Access"}</span>
             </div>
 
             {/* MANDATORY PERSONAL GREETING */}
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#7C2D12] dark:text-orange-200 tracking-tight leading-snug mb-2">
-              Hi, {member.name}! 👋
+              {locale === "id" ? `Halo, ${member.name}! 👋` : `Hi, ${member.name}! 👋`}
             </h1>
             <p className="text-sm sm:text-base text-[#9A3412] dark:text-orange-300/90 font-medium leading-relaxed mb-6">
               {locale === "id"
@@ -833,7 +931,7 @@ function MemberTripContent() {
             {trip.description && (
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs">
                 <h3 className="text-xs font-bold text-[#6B7280] uppercase tracking-wider mb-2">
-                  Catatan dari Pembuat Trip
+                  {locale === "id" ? "Catatan dari Pembuat Trip" : "Notes from Trip Organizer"}
                 </h3>
                 <p className="text-xs sm:text-sm text-[#374151] leading-relaxed">
                   {trip.description}
@@ -846,13 +944,19 @@ function MemberTripContent() {
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
                   <Plane size={16} className="text-[#F97316]" />
-                  <span>Transportasi Perjalanan ({transportations.length})</span>
+                  <span>
+                    {locale === "id"
+                      ? `Transportasi Perjalanan (${transportations.length})`
+                      : `Trip Transportation (${transportations.length})`}
+                  </span>
                 </h3>
               </div>
 
               {transportations.length === 0 ? (
                 <div className="p-6 rounded-2xl bg-white border border-[#E5E7EB] text-center text-xs text-[#6B7280]">
-                  Belum ada moda transportasi yang dicatat oleh pengelola trip.
+                  {locale === "id"
+                    ? "Belum ada moda transportasi yang dicatat oleh pengelola trip."
+                    : "No transportation has been added by the trip organizer yet."}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -879,7 +983,9 @@ function MemberTripContent() {
 
                       <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
                         <div>
-                          <span className="text-[10px] text-[#9CA3AF] block">Berangkat</span>
+                          <span className="text-[10px] text-[#9CA3AF] block">
+                            {locale === "id" ? "Berangkat" : "Departure"}
+                          </span>
                           <span className="font-semibold text-[#1F2937]">{item.departure || "-"}</span>
                           {item.departure_time && (
                             <span className="text-[11px] text-[#6B7280] block">
@@ -889,7 +995,9 @@ function MemberTripContent() {
                         </div>
                         <ChevronRight size={14} className="text-[#9CA3AF]" />
                         <div className="text-right">
-                          <span className="text-[10px] text-[#9CA3AF] block">Tujuan</span>
+                          <span className="text-[10px] text-[#9CA3AF] block">
+                            {locale === "id" ? "Tujuan" : "Destination"}
+                          </span>
                           <span className="font-semibold text-[#1F2937]">{item.destination || "-"}</span>
                           {item.arrival_time && (
                             <span className="text-[11px] text-[#6B7280] block">
@@ -915,13 +1023,19 @@ function MemberTripContent() {
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
                   <Calendar size={16} className="text-[#F97316]" />
-                  <span>Jadwal Agenda Harian ({itineraries.length})</span>
+                  <span>
+                    {locale === "id"
+                      ? `Jadwal Agenda Harian (${itineraries.length})`
+                      : `Daily Agenda Schedule (${itineraries.length})`}
+                  </span>
                 </h3>
               </div>
 
               {itineraries.length === 0 ? (
                 <div className="p-6 rounded-2xl bg-white border border-[#E5E7EB] text-center text-xs text-[#6B7280]">
-                  Belum ada agenda yang disusun oleh pengelola trip.
+                  {locale === "id"
+                    ? "Belum ada agenda yang disusun oleh pengelola trip."
+                    : "No itinerary activities have been added by the trip organizer yet."}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -978,10 +1092,12 @@ function MemberTripContent() {
                   <div>
                     <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
                       <Wallet size={16} className="text-[#F97316]" />
-                      <span>Estimasi Acuan Biaya</span>
+                      <span>{locale === "id" ? "Estimasi Acuan Biaya" : "Shared Budget Estimate"}</span>
                     </h3>
                     <p className="text-xs text-[#6B7280] mt-0.5">
-                      Estimasi acuan yang perlu disiapkan tiap orang untuk perjalanan ini.
+                      {locale === "id"
+                        ? "Estimasi acuan yang perlu disiapkan tiap orang untuk perjalanan ini."
+                        : "Estimated reference budget each person should prepare for this trip."}
                     </p>
                   </div>
                   <button
@@ -989,7 +1105,7 @@ function MemberTripContent() {
                     onClick={() => setActiveTab("budget")}
                     className="text-xs font-bold text-[#F97316] hover:text-[#EA580C] flex items-center gap-1 transition-colors cursor-pointer"
                   >
-                    <span>Lihat Rincian</span>
+                    <span>{locale === "id" ? "Lihat Rincian" : "View Details"}</span>
                     <ChevronRight size={14} />
                   </button>
                 </div>
@@ -997,14 +1113,18 @@ function MemberTripContent() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#E5E7EB]">
                   <div>
                     <span className="text-[11px] font-bold text-[#9A3412] uppercase tracking-wider block">
-                      Total Estimasi Tiap Orang
+                      {locale === "id" ? "Total Estimasi Tiap Orang" : "Estimated Total per Person"}
                     </span>
                     <span className="text-xl font-extrabold text-[#9A3412] tracking-tight">
                       {formatRupiah(totalEstimasiAcuan)}
                     </span>
                   </div>
                   <div className="text-xs text-[#6B7280] sm:text-right">
-                    <span>{budget_categories.length} pos acuan biaya perjalanan</span>
+                    <span>
+                      {locale === "id"
+                        ? `${budget_categories.length} pos acuan biaya perjalanan`
+                        : `${budget_categories.length} trip budget categories`}
+                    </span>
                   </div>
                 </div>
 
@@ -1030,7 +1150,9 @@ function MemberTripContent() {
                     onClick={() => setActiveTab("budget")}
                     className="w-full py-2 text-xs font-medium text-gray-500 hover:text-gray-700 bg-gray-50 rounded-xl transition-colors cursor-pointer"
                   >
-                    +{budget_categories.length - 6} pos biaya lainnya... Klik untuk rincian
+                    {locale === "id"
+                      ? `+${budget_categories.length - 6} pos biaya lainnya... Klik untuk rincian`
+                      : `+${budget_categories.length - 6} more categories... Click for details`}
                   </button>
                 )}
               </div>
@@ -1375,19 +1497,21 @@ function MemberTripContent() {
             {/* Header section matching receipt style */}
             <div className="flex items-center justify-between text-xs pb-1">
               <span className="font-bold tracking-widest text-xs uppercase text-[#4B5563]">
-                Acuan Biaya
+                {locale === "id" ? "Acuan Biaya" : "Shared Budget"}
               </span>
               <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                ✓ Acuan Resmi
+                {locale === "id" ? "✓ Acuan Resmi" : "✓ Official Reference"}
               </span>
             </div>
 
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
-                Acuan biaya
+                {locale === "id" ? "Acuan biaya" : "Shared budget"}
               </h2>
               <p className="text-xs font-bold uppercase tracking-wider text-[#6B7280] mt-1">
-                Estimasi yang perlu disiapkan tiap orang
+                {locale === "id"
+                  ? "Estimasi yang perlu disiapkan tiap orang"
+                  : "Estimated amount each person should prepare"}
               </p>
             </div>
 
@@ -1395,7 +1519,9 @@ function MemberTripContent() {
             <div className="bg-white rounded-3xl border border-[#E5E7EB] shadow-xs p-6 sm:p-8 space-y-6">
               {budget_categories.length === 0 ? (
                 <div className="text-center py-10 text-xs text-[#9CA3AF]">
-                  Belum ada pos acuan yang ditambahkan oleh pengelola trip.
+                  {locale === "id"
+                    ? "Belum ada pos acuan yang ditambahkan oleh pengelola trip."
+                    : "No budget categories have been added by the trip organizer yet."}
                 </div>
               ) : (
                 <>
@@ -1442,7 +1568,9 @@ function MemberTripContent() {
                   ) : (
                     <div className="pt-4 border-t border-dashed border-gray-200">
                       <p className="text-xs text-[#6B7280] italic leading-relaxed">
-                        Bawa dana cadangan lebih agar santai dan tenang selama berlibur.
+                        {locale === "id"
+                          ? "Bawa dana cadangan lebih agar santai dan tenang selama berlibur."
+                          : "Bring extra backup funds to stay relaxed and worry-free during your holiday."}
                       </p>
                     </div>
                   )}
@@ -1455,10 +1583,12 @@ function MemberTripContent() {
               <div className="space-y-1">
                 <h4 className="text-xs font-bold text-[#9A3412] flex items-center gap-1.5">
                   <Info size={14} />
-                  <span>Informasi untuk Member</span>
+                  <span>{locale === "id" ? "Informasi untuk Member" : "Information for Member"}</span>
                 </h4>
                 <p className="text-xs text-[#7C2D12] leading-relaxed">
-                  Rincian biaya di atas adalah estimasi yang perlu kamu siapkan. Catat pengeluaran aslimu di tab Catatan Pribadi.
+                  {locale === "id"
+                    ? "Rincian biaya di atas adalah estimasi yang perlu kamu siapkan. Catat pengeluaran aslimu di tab Catatan Pribadi."
+                    : "The breakdown above is an estimate you need to prepare. Record your actual spending in the Personal Notes tab."}
                 </p>
               </div>
               <button
@@ -1466,7 +1596,7 @@ function MemberTripContent() {
                 onClick={() => setActiveTab("expenses")}
                 className="px-4 py-2 text-xs font-bold text-white bg-[#F97316] hover:bg-[#EA580C] rounded-xl transition-all shadow-xs shrink-0 cursor-pointer"
               >
-                Catatan Pengeluaran Pribadi →
+                {locale === "id" ? "Catatan Pengeluaran Pribadi →" : "Personal Expense Notes →"}
               </button>
             </div>
           </div>
@@ -1479,30 +1609,34 @@ function MemberTripContent() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-1">
                 <span className="text-xs text-[#6B7280] font-medium block">
-                  Estimasi Acuan per Orang
+                  {locale === "id" ? "Estimasi Acuan per Orang" : "Estimated Budget per Person"}
                 </span>
                 <span className="text-xl sm:text-2xl font-bold text-[#1F2937] tracking-tight block">
                   {formatRupiah(totalEstimasiAcuan)}
                 </span>
                 <span className="text-[11px] text-gray-500 block">
-                  Acuan ({budget_categories.length} pos biaya)
+                  {locale === "id"
+                    ? `Acuan (${budget_categories.length} pos biaya)`
+                    : `Reference (${budget_categories.length} categories)`}
                 </span>
               </div>
 
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-[#6B7280] block">
-                    Status Acuan Trip
+                    {locale === "id" ? "Status Acuan Trip" : "Trip Reference Status"}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Mandiri
+                    {locale === "id" ? "Mandiri" : "Personal"}
                   </span>
                 </div>
                 <span className="text-sm font-semibold text-[#1F2937] block pt-1">
-                  Catatan Pribadi Member
+                  {locale === "id" ? "Catatan Pribadi Member" : "Member Personal Notes"}
                 </span>
                 <span className="text-[11px] text-gray-500 block leading-tight">
-                  Khusus catatanmu sendiri, tidak memengaruhi estimasi acuan grup.
+                  {locale === "id"
+                    ? "Khusus catatanmu sendiri, tidak memengaruhi estimasi acuan grup."
+                    : "Strictly for your own records; does not affect the group's budget estimate."}
                 </span>
               </div>
             </div>
@@ -1511,27 +1645,31 @@ function MemberTripContent() {
             <div className="p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-4">
               <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-1.5 pb-2 border-b border-[#F3F4F6]">
                 <Plus size={16} className="text-[#F97316]" />
-                <span>Catat Pengeluaran Pribadi Baru</span>
+                <span>{locale === "id" ? "Catat Pengeluaran Pribadi Baru" : "Record New Personal Expense"}</span>
               </h3>
 
               <form onSubmit={handleAddExpense} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-[#374151] mb-1">
-                    Deskripsi / Keperluan <span className="text-red-500">*</span>
+                    {locale === "id" ? "Deskripsi / Keperluan" : "Description / Purpose"} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     disabled={isAddingExpense}
                     value={expenseDesc}
                     onChange={(e) => setExpenseDesc(e.target.value)}
-                    placeholder="Contoh: Makan siang nasi liwet, Tiket masuk wisata"
+                    placeholder={
+                      locale === "id"
+                        ? "Contoh: Makan siang nasi liwet, Tiket masuk wisata"
+                        : "e.g., Lunch, Attraction entrance ticket"
+                    }
                     className="w-full px-3.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:border-[#F97316] focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block font-semibold text-[#374151] mb-1">
-                    Kategori Anggaran <span className="text-red-500">*</span>
+                    {locale === "id" ? "Kategori Anggaran" : "Budget Category"} <span className="text-red-500">*</span>
                   </label>
                   <select
                     disabled={isAddingExpense}
@@ -1539,7 +1677,9 @@ function MemberTripContent() {
                     onChange={(e) => setExpenseCategoryId(e.target.value)}
                     className="w-full px-3.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:border-[#F97316] focus:outline-none"
                   >
-                    <option value="">-- Pilih Kategori --</option>
+                    <option value="">
+                      {locale === "id" ? "-- Pilih Kategori --" : "-- Select Category --"}
+                    </option>
                     {budget_categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -1550,7 +1690,7 @@ function MemberTripContent() {
 
                 <div>
                   <label className="block font-semibold text-[#374151] mb-1">
-                    Nominal (Rp) <span className="text-red-500">*</span>
+                    {locale === "id" ? "Nominal (Rp)" : "Amount (IDR)"} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -1558,14 +1698,14 @@ function MemberTripContent() {
                     disabled={isAddingExpense}
                     value={expenseAmount}
                     onChange={(e) => setExpenseAmount(e.target.value)}
-                    placeholder="Contoh: 50000"
+                    placeholder={locale === "id" ? "Contoh: 50000" : "e.g., 50000"}
                     className="w-full px-3.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:border-[#F97316] focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block font-semibold text-[#374151] mb-1">
-                    Tanggal Transaksi <span className="text-red-500">*</span>
+                    {locale === "id" ? "Tanggal Transaksi" : "Transaction Date"} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -1587,7 +1727,7 @@ function MemberTripContent() {
                     ) : (
                       <Plus size={15} />
                     )}
-                    <span>Simpan Pengeluaran</span>
+                    <span>{locale === "id" ? "Simpan Pengeluaran" : "Save Expense"}</span>
                   </button>
                 </div>
 
@@ -1603,15 +1743,17 @@ function MemberTripContent() {
             {/* Expenses List */}
             <div className="p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs space-y-3">
               <h3 className="text-sm font-bold text-[#1F2937] flex items-center justify-between pb-2 border-b border-[#F3F4F6]">
-                <span>Daftar Pengeluaran Pribadi</span>
+                <span>{locale === "id" ? "Daftar Pengeluaran Pribadi" : "Personal Expense List"}</span>
                 <span className="text-xs font-normal text-[#6B7280]">
-                  {expenses.length} Transaksi
+                  {locale === "id" ? `${expenses.length} Transaksi` : `${expenses.length} Transactions`}
                 </span>
               </h3>
 
               {expenses.length === 0 ? (
                 <div className="py-8 text-center text-xs text-[#9CA3AF]">
-                  Belum ada pengeluaran pribadi yang dicatat.
+                  {locale === "id"
+                    ? "Belum ada pengeluaran pribadi yang dicatat."
+                    : "No personal expenses have been recorded yet."}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -1626,15 +1768,11 @@ function MemberTripContent() {
                         </span>
                         <div className="flex items-center gap-2 text-[11px] text-[#6B7280]">
                           <span className="px-2 py-0.5 rounded-md bg-orange-50 text-[#C2410C] font-medium">
-                            {exp.category_name || "Anggaran"}
+                            {exp.category_name || (locale === "id" ? "Anggaran" : "Budget")}
                           </span>
                           <span>•</span>
                           <span>
-                            {new Date(exp.expense_date).toLocaleDateString("id-ID", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                            })}
+                            {formatDateClean(exp.expense_date)}
                           </span>
                         </div>
                       </div>
@@ -1647,7 +1785,7 @@ function MemberTripContent() {
                           type="button"
                           onClick={() => handleDeleteExpense(exp.id, exp.description)}
                           className="text-gray-400 hover:text-red-500 p-1 rounded-md transition-colors cursor-pointer"
-                          title="Hapus pengeluaran"
+                          title={locale === "id" ? "Hapus pengeluaran" : "Delete expense"}
                         >
                           <Trash2 size={14} />
                         </button>

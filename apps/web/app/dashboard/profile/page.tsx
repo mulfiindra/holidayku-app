@@ -44,6 +44,7 @@ export default function ProfilePage() {
   const router = useRouter();
   const { showToast } = useToast();
   const { locale, setLocale, dict } = useLocale();
+  const isId = locale === "id";
   const { theme, setTheme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -93,7 +94,7 @@ export default function ProfilePage() {
             router.replace("/login");
             return;
           }
-          setProfileError(data.message || "Gagal memuat informasi profil.");
+          setProfileError(data.message || (isId ? "Gagal memuat informasi profil." : "Failed to load profile information."));
           setLoadingProfile(false);
           return;
         }
@@ -103,7 +104,7 @@ export default function ProfilePage() {
       } catch (err) {
         if (!ignore) {
           console.error("[Profile Fetch Error]", err);
-          setProfileError("Gagal terhubung ke server untuk memuat profil.");
+          setProfileError(isId ? "Gagal terhubung ke server untuk memuat profil." : "Failed to connect to the server to load profile.");
         }
       } finally {
         if (!ignore) {
@@ -131,7 +132,7 @@ export default function ProfilePage() {
           router.replace("/login");
           return;
         }
-        setProfileError(data.message || "Gagal memuat informasi profil.");
+        setProfileError(data.message || (isId ? "Gagal memuat informasi profil." : "Failed to load profile information."));
         return;
       }
 
@@ -139,7 +140,7 @@ export default function ProfilePage() {
       setNameInput(data.user.name || "");
     } catch (err) {
       console.error("[Profile Reload Error]", err);
-      setProfileError("Gagal terhubung ke server untuk memuat profil.");
+      setProfileError(isId ? "Gagal terhubung ke server untuk memuat profil." : "Failed to connect to the server to load profile.");
     } finally {
       setLoadingProfile(false);
     }
@@ -150,7 +151,7 @@ export default function ProfilePage() {
     if (!dateString) return "-";
     try {
       const date = new Date(dateString);
-      return new Intl.DateTimeFormat("id-ID", {
+      return new Intl.DateTimeFormat(isId ? "id-ID" : "en-US", {
         day: "numeric",
         month: "long",
         year: "numeric",
@@ -168,12 +169,12 @@ export default function ProfilePage() {
 
     const trimmed = nameInput.trim();
     if (!trimmed) {
-      setNameError("Nama lengkap tidak boleh kosong.");
+      setNameError(isId ? "Nama lengkap tidak boleh kosong." : "Full name cannot be empty.");
       return;
     }
 
     if (trimmed.length < 2 || trimmed.length > 100) {
-      setNameError("Nama lengkap harus memiliki panjang 2 hingga 100 karakter.");
+      setNameError(isId ? "Nama lengkap harus memiliki panjang 2 hingga 100 karakter." : "Full name must be between 2 and 100 characters.");
       return;
     }
 
@@ -189,28 +190,29 @@ export default function ProfilePage() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setNameError(data.message || "Gagal menyimpan perubahan nama.");
+        setNameError(data.message || (isId ? "Gagal menyimpan perubahan nama." : "Failed to save name changes."));
         return;
       }
 
       setProfile((prev) => (prev ? { ...prev, name: trimmed } : null));
       setIsEditingName(false);
-      setNameSuccess("Nama lengkap berhasil diperbarui!");
+      setNameSuccess(isId ? "Nama lengkap berhasil diperbarui!" : "Full name updated successfully!");
       showToast({
         type: "success",
-        title: "Profil Diperbarui",
-        message: "Nama lengkap Anda berhasil disimpan.",
+        title: isId ? "Profil Diperbarui" : "Profile Updated",
+        message: isId ? "Nama lengkap Anda berhasil disimpan." : "Your full name has been saved.",
         duration: 4000,
       });
       router.refresh();
       setTimeout(() => setNameSuccess(null), 4000);
     } catch (err) {
       console.error("[Save Name Error]", err);
-      setNameError("Gagal terhubung ke server saat memperbarui nama.");
+      const msg = isId ? "Gagal terhubung ke server saat memperbarui nama." : "Failed to connect to the server while updating name.";
+      setNameError(msg);
       showToast({
         type: "error",
-        title: "Gagal Menyimpan Nama",
-        message: "Gagal terhubung ke server saat memperbarui nama.",
+        title: isId ? "Gagal Menyimpan Nama" : "Failed to Save Name",
+        message: msg,
         duration: 4000,
       });
     } finally {
@@ -235,7 +237,7 @@ export default function ProfilePage() {
     // Validate size (max 2 MB)
     const MAX_SIZE = 2 * 1024 * 1024;
     if (file.size > MAX_SIZE) {
-      setAvatarError("Ukuran file terlalu besar. Maksimum ukuran foto adalah 2 MB.");
+      setAvatarError(isId ? "Ukuran file terlalu besar. Maksimum ukuran foto adalah 2 MB." : "File size is too large. Maximum photo size is 2 MB.");
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -243,7 +245,7 @@ export default function ProfilePage() {
     // Validate extension / type
     const validTypes = ["image/jpeg", "image/png", "image/webp"];
     if (!validTypes.includes(file.type)) {
-      setAvatarError("Format file tidak didukung. Harap pilih gambar JPEG, PNG, atau WebP.");
+      setAvatarError(isId ? "Format file tidak didukung. Harap pilih gambar JPEG, PNG, atau WebP." : "Unsupported file format. Please choose a JPEG, PNG, or WebP image.");
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -282,28 +284,29 @@ export default function ProfilePage() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setAvatarError(data.message || "Gagal mengunggah foto profil.");
+        setAvatarError(data.message || (isId ? "Gagal mengunggah foto profil." : "Failed to upload profile photo."));
         return;
       }
 
       setProfile((prev) => (prev ? { ...prev, avatarUrl: data.avatarUrl } : null));
       handleCancelAvatarPreview();
-      setAvatarSuccess("Foto profil berhasil diperbarui!");
+      setAvatarSuccess(isId ? "Foto profil berhasil diperbarui!" : "Profile photo updated successfully!");
       showToast({
         type: "success",
-        title: "Foto Profil Diperbarui",
-        message: "Foto profil Anda berhasil diunggah dan diperbarui.",
+        title: isId ? "Foto Profil Diperbarui" : "Profile Photo Updated",
+        message: isId ? "Foto profil Anda berhasil diunggah dan diperbarui." : "Your profile photo has been uploaded and updated.",
         duration: 4000,
       });
       router.refresh();
       setTimeout(() => setAvatarSuccess(null), 4000);
     } catch (err) {
       console.error("[Upload Avatar Error]", err);
-      setAvatarError("Gagal terhubung ke server saat mengunggah foto.");
+      const msg = isId ? "Gagal terhubung ke server saat mengunggah foto." : "Failed to connect to the server while uploading photo.";
+      setAvatarError(msg);
       showToast({
         type: "error",
-        title: "Gagal Mengunggah Foto",
-        message: "Gagal terhubung ke server saat mengunggah foto.",
+        title: isId ? "Gagal Mengunggah Foto" : "Failed to Upload Photo",
+        message: msg,
         duration: 4000,
       });
     } finally {
@@ -312,7 +315,13 @@ export default function ProfilePage() {
   };
 
   const handleDeleteAvatar = async () => {
-    if (!window.confirm("Apakah Anda yakin ingin menghapus foto profil dan kembali ke avatar bawaan?")) {
+    if (
+      !window.confirm(
+        isId
+          ? "Apakah Anda yakin ingin menghapus foto profil dan kembali ke avatar bawaan?"
+          : "Are you sure you want to delete your profile photo and revert to the default avatar?"
+      )
+    ) {
       return;
     }
 
@@ -328,11 +337,12 @@ export default function ProfilePage() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setAvatarError(data.message || "Gagal menghapus foto profil.");
+        const msg = data.message || (isId ? "Gagal menghapus foto profil." : "Failed to delete profile photo.");
+        setAvatarError(msg);
         showToast({
           type: "error",
-          title: "Gagal Menghapus Foto",
-          message: data.message || "Gagal menghapus foto profil.",
+          title: isId ? "Gagal Menghapus Foto" : "Failed to Delete Photo",
+          message: msg,
           duration: 4000,
         });
         return;
@@ -340,22 +350,23 @@ export default function ProfilePage() {
 
       setProfile((prev) => (prev ? { ...prev, avatarUrl: null } : null));
       handleCancelAvatarPreview();
-      setAvatarSuccess("Foto profil berhasil dihapus.");
+      setAvatarSuccess(isId ? "Foto profil berhasil dihapus." : "Profile photo deleted successfully.");
       showToast({
         type: "success",
-        title: "Foto Profil Dihapus",
-        message: "Foto profil berhasil dihapus dan kembali ke avatar inisial.",
+        title: isId ? "Foto Profil Dihapus" : "Profile Photo Deleted",
+        message: isId ? "Foto profil berhasil dihapus dan kembali ke avatar inisial." : "Profile photo deleted and reverted to initial avatar.",
         duration: 4000,
       });
       router.refresh();
       setTimeout(() => setAvatarSuccess(null), 4000);
     } catch (err) {
       console.error("[Delete Avatar Error]", err);
-      setAvatarError("Gagal terhubung ke server saat menghapus foto.");
+      const msg = isId ? "Gagal terhubung ke server saat menghapus foto." : "Failed to connect to the server while deleting photo.";
+      setAvatarError(msg);
       showToast({
         type: "error",
-        title: "Gagal Menghapus Foto",
-        message: "Gagal terhubung ke server saat menghapus foto.",
+        title: isId ? "Gagal Menghapus Foto" : "Failed to Delete Photo",
+        message: msg,
         duration: 4000,
       });
     } finally {
@@ -370,17 +381,17 @@ export default function ProfilePage() {
     setPasswordSuccess(null);
 
     if (!currentPassword || !newPassword || !confirmPassword) {
-      setPasswordError("Semua field kata sandi wajib diisi.");
+      setPasswordError(isId ? "Semua field kata sandi wajib diisi." : "All password fields are required.");
       return;
     }
 
     if (newPassword.length < 8) {
-      setPasswordError("Kata sandi baru minimal 8 karakter.");
+      setPasswordError(isId ? "Kata sandi baru minimal 8 karakter." : "New password must be at least 8 characters.");
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setPasswordError("Konfirmasi kata sandi baru tidak cocok.");
+      setPasswordError(isId ? "Konfirmasi kata sandi baru tidak cocok." : "New password confirmation does not match.");
       return;
     }
 
@@ -400,7 +411,7 @@ export default function ProfilePage() {
       const data = await res.json();
 
       if (!res.ok || data.status !== "success") {
-        setPasswordError(data.message || "Gagal mengubah kata sandi.");
+        setPasswordError(data.message || (isId ? "Gagal mengubah kata sandi." : "Failed to change password."));
         return;
       }
 
@@ -408,21 +419,22 @@ export default function ProfilePage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setPasswordSuccess("Kata sandi berhasil diubah! Sesi akun Anda tetap aman.");
+      setPasswordSuccess(isId ? "Kata sandi berhasil diubah! Sesi akun Anda tetap aman." : "Password changed successfully! Your account session remains secure.");
       showToast({
         type: "success",
-        title: "Kata Sandi Berhasil Diubah",
-        message: "Kata sandi akun Anda berhasil diperbarui dan sesi saat ini tetap aman.",
+        title: isId ? "Kata Sandi Berhasil Diubah" : "Password Changed Successfully",
+        message: isId ? "Kata sandi akun Anda berhasil diperbarui dan sesi saat ini tetap aman." : "Your account password has been updated and your current session remains secure.",
         duration: 4500,
       });
       setTimeout(() => setPasswordSuccess(null), 5000);
     } catch (err) {
       console.error("[Change Password Error]", err);
-      setPasswordError("Gagal terhubung ke server saat mengubah kata sandi.");
+      const msg = isId ? "Gagal terhubung ke server saat mengubah kata sandi." : "Failed to connect to the server while changing password.";
+      setPasswordError(msg);
       showToast({
         type: "error",
-        title: "Gagal Mengubah Sandi",
-        message: "Gagal terhubung ke server saat mengubah kata sandi.",
+        title: isId ? "Gagal Mengubah Sandi" : "Failed to Change Password",
+        message: msg,
         duration: 4000,
       });
     } finally {
@@ -434,7 +446,7 @@ export default function ProfilePage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center">
         <Loader2 className="animate-spin text-[#F97316] mb-3" size={36} />
-        <p className="text-sm text-[#6B7280]">Memuat informasi profil akun...</p>
+        <p className="text-sm text-[#6B7280]">{isId ? "Memuat informasi profil akun..." : "Loading account profile information..."}</p>
       </div>
     );
   }
@@ -444,13 +456,13 @@ export default function ProfilePage() {
       <div className="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl flex items-start gap-3">
         <AlertCircle size={22} className="shrink-0 text-red-500 mt-0.5" />
         <div>
-          <h3 className="text-sm font-semibold">Gagal Memuat Profil</h3>
+          <h3 className="text-sm font-semibold">{isId ? "Gagal Memuat Profil" : "Failed to Load Profile"}</h3>
           <p className="text-xs mt-1">{profileError}</p>
           <button
             onClick={reloadProfile}
             className="mt-3 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-medium transition-colors"
           >
-            Coba Lagi
+            {isId ? "Coba Lagi" : "Try Again"}
           </button>
         </div>
       </div>
@@ -463,9 +475,13 @@ export default function ProfilePage() {
     <div className="space-y-6 max-w-4xl">
       {/* ── Page Header ──────────────────────────────────────────────────── */}
       <div>
-        <h2 className="text-xl sm:text-2xl font-bold text-[#1F2937]">Profil & Pengaturan Akun</h2>
+        <h2 className="text-xl sm:text-2xl font-bold text-[#1F2937]">
+          {isId ? "Profil & Pengaturan Akun" : "Profile & Account Settings"}
+        </h2>
         <p className="text-xs sm:text-sm text-[#6B7280] mt-1">
-          Kelola informasi identitas pribadi, foto profil, dan keamanan akun liburanmu.
+          {isId
+            ? "Kelola informasi identitas pribadi, foto profil, dan keamanan akun liburanmu."
+            : "Manage your personal identity details, profile photo, and holiday account security."}
         </p>
       </div>
 
@@ -493,7 +509,7 @@ export default function ProfilePage() {
       <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xs p-6 sm:p-8">
         <h3 className="text-base font-bold text-[#1F2937] mb-6 flex items-center gap-2">
           <User size={18} className="text-[#F97316]" />
-          Informasi Akun
+          {isId ? "Informasi Akun" : "Account Information"}
         </h3>
 
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 pb-6 border-b border-[#F3F4F6]">
@@ -502,7 +518,7 @@ export default function ProfilePage() {
             {activeAvatar ? (
               <img
                 src={activeAvatar}
-                alt={profile?.name || "Foto Profil"}
+                alt={profile?.name || (isId ? "Foto Profil" : "Profile Photo")}
                 className="w-24 h-24 rounded-full object-cover border-2 border-[#FDBA74] shadow-xs"
               />
             ) : (
@@ -524,9 +540,11 @@ export default function ProfilePage() {
 
           {/* Avatar Actions */}
           <div className="flex-1 space-y-2">
-            <h4 className="text-sm font-semibold text-[#1F2937]">Foto Profil</h4>
+            <h4 className="text-sm font-semibold text-[#1F2937]">{isId ? "Foto Profil" : "Profile Photo"}</h4>
             <p className="text-xs text-[#6B7280]">
-              Format didukung: JPG, PNG, atau WebP. Ukuran file maksimal 2 MB.
+              {isId
+                ? "Format didukung: JPG, PNG, atau WebP. Ukuran file maksimal 2 MB."
+                : "Supported formats: JPG, PNG, or WebP. Maximum file size 2 MB."}
             </p>
 
             {avatarError && (
@@ -549,12 +567,12 @@ export default function ProfilePage() {
                     {uploadingAvatar ? (
                       <>
                         <Loader2 size={13} className="animate-spin" />
-                        <span>Menyimpan...</span>
+                        <span>{dict.common.saving}</span>
                       </>
                     ) : (
                       <>
                         <Save size={13} />
-                        <span>Simpan Foto</span>
+                        <span>{isId ? "Simpan Foto" : "Save Photo"}</span>
                       </>
                     )}
                   </button>
@@ -565,7 +583,7 @@ export default function ProfilePage() {
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-[#4B5563] bg-[#F3F4F6] hover:bg-[#E5E7EB] transition-colors cursor-pointer"
                   >
                     <X size={13} />
-                    <span>Batal</span>
+                    <span>{dict.common.cancel}</span>
                   </button>
                 </>
               ) : (
@@ -576,7 +594,15 @@ export default function ProfilePage() {
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#EA580C] bg-[#FFF7ED] border border-[#FDBA74] hover:bg-[#FFEDD5] transition-colors cursor-pointer"
                   >
                     <Camera size={14} />
-                    <span>{profile?.avatarUrl ? "Ganti Foto" : "Unggah Foto"}</span>
+                    <span>
+                      {profile?.avatarUrl
+                        ? isId
+                          ? "Ganti Foto"
+                          : "Change Photo"
+                        : isId
+                          ? "Unggah Foto"
+                          : "Upload Photo"}
+                    </span>
                   </button>
 
                   {profile?.avatarUrl && (
@@ -589,12 +615,12 @@ export default function ProfilePage() {
                       {deletingAvatar ? (
                         <>
                           <Loader2 size={13} className="animate-spin" />
-                          <span>Menghapus...</span>
+                          <span>{dict.common.deleting}</span>
                         </>
                       ) : (
                         <>
                           <Trash2 size={13} />
-                          <span>Hapus Foto</span>
+                          <span>{isId ? "Hapus Foto" : "Delete Photo"}</span>
                         </>
                       )}
                     </button>
@@ -612,7 +638,7 @@ export default function ProfilePage() {
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#6B7280] flex items-center gap-1.5">
                 <User size={14} className="text-[#9CA3AF]" />
-                Nama Lengkap
+                {isId ? "Nama Lengkap" : "Full Name"}
               </span>
               {!isEditingName && (
                 <button
@@ -621,7 +647,7 @@ export default function ProfilePage() {
                   className="inline-flex items-center gap-1 text-xs font-medium text-[#F97316] hover:text-[#EA580C] transition-colors cursor-pointer"
                 >
                   <Edit2 size={12} />
-                  <span>Ubah</span>
+                  <span>{dict.common.edit}</span>
                 </button>
               )}
             </div>
@@ -632,7 +658,7 @@ export default function ProfilePage() {
                   type="text"
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Masukkan nama lengkap"
+                  placeholder={isId ? "Masukkan nama lengkap" : "Enter full name"}
                   disabled={savingName}
                   className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/20 disabled:bg-gray-100"
                 />
@@ -646,12 +672,12 @@ export default function ProfilePage() {
                     {savingName ? (
                       <>
                         <Loader2 size={13} className="animate-spin" />
-                        <span>Menyimpan...</span>
+                        <span>{dict.common.saving}</span>
                       </>
                     ) : (
                       <>
                         <Save size={13} />
-                        <span>Simpan</span>
+                        <span>{dict.common.save}</span>
                       </>
                     )}
                   </button>
@@ -661,7 +687,7 @@ export default function ProfilePage() {
                     disabled={savingName}
                     className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#4B5563] bg-white border border-[#D1D5DB] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
                   >
-                    Batal
+                    {dict.common.cancel}
                   </button>
                 </div>
               </form>
@@ -677,7 +703,7 @@ export default function ProfilePage() {
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#6B7280] flex items-center gap-1.5">
                 <Mail size={14} className="text-[#9CA3AF]" />
-                Alamat Email
+                {isId ? "Alamat Email" : "Email Address"}
               </span>
               <span className="text-[10px] font-semibold tracking-wide uppercase px-2 py-0.5 rounded-md bg-gray-200 text-gray-700">
                 Read-only
@@ -685,7 +711,7 @@ export default function ProfilePage() {
             </div>
             <p className="text-sm font-semibold text-[#1F2937] pt-0.5">{profile?.email || "-"}</p>
             <p className="text-[11px] text-[#9CA3AF]">
-              Email terdaftar digunakan sebagai identitas login utama.
+              {isId ? "Email terdaftar digunakan sebagai identitas login utama." : "Registered email is used as your primary login identity."}
             </p>
           </div>
 
@@ -693,27 +719,31 @@ export default function ProfilePage() {
           <div className="p-4 rounded-xl bg-[#F9FAFB] border border-[#F3F4F6] space-y-2">
             <span className="text-xs font-semibold text-[#6B7280] flex items-center gap-1.5">
               <Calendar size={14} className="text-[#9CA3AF]" />
-              Tanggal Bergabung
+              {isId ? "Tanggal Bergabung" : "Joined Date"}
             </span>
             <p className="text-sm font-semibold text-[#1F2937] pt-0.5">
               {formatRegistrationDate(profile?.createdAt)}
             </p>
-            <p className="text-[11px] text-[#9CA3AF]">Akun aktif terdaftar di Holidayku</p>
+            <p className="text-[11px] text-[#9CA3AF]">
+              {isId ? "Akun aktif terdaftar di Holidayku" : "Active account registered on Holidayku"}
+            </p>
           </div>
 
           {/* 4. Account Security Status */}
           <div className="p-4 rounded-xl bg-[#F9FAFB] border border-[#F3F4F6] space-y-2">
             <span className="text-xs font-semibold text-[#6B7280] flex items-center gap-1.5">
               <ShieldCheck size={14} className="text-emerald-600" />
-              Keamanan Akun
+              {isId ? "Keamanan Akun" : "Account Security"}
             </span>
             <div className="flex items-center gap-2 pt-0.5">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Terautentikasi & Aman
+                {isId ? "Terautentikasi & Aman" : "Authenticated & Secure"}
               </span>
             </div>
-            <p className="text-[11px] text-[#9CA3AF]">Kata sandi terenkripsi dengan aman</p>
+            <p className="text-[11px] text-[#9CA3AF]">
+              {isId ? "Kata sandi terenkripsi dengan aman" : "Password securely encrypted"}
+            </p>
           </div>
         </div>
       </div>
@@ -723,10 +753,12 @@ export default function ProfilePage() {
         <div className="mb-6">
           <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
             <Lock size={18} className="text-[#F97316]" />
-            Ubah Kata Sandi
+            {isId ? "Ubah Kata Sandi" : "Change Password"}
           </h3>
           <p className="text-xs text-[#6B7280] mt-1">
-            Gunakan kombinasi minimal 8 karakter untuk menjaga keamanan akun Anda.
+            {isId
+              ? "Gunakan kombinasi minimal 8 karakter untuk menjaga keamanan akun Anda."
+              : "Use a combination of at least 8 characters to keep your account secure."}
           </p>
         </div>
 
@@ -744,7 +776,7 @@ export default function ProfilePage() {
               htmlFor="current-password"
               className="block text-xs font-semibold text-[#374151] mb-1.5"
             >
-              Kata Sandi Saat Ini <span className="text-red-500">*</span>
+              {isId ? "Kata Sandi Saat Ini" : "Current Password"} <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF]">
@@ -757,14 +789,22 @@ export default function ProfilePage() {
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Masukkan kata sandi saat ini"
+                placeholder={isId ? "Masukkan kata sandi saat ini" : "Enter current password"}
                 disabled={savingPassword}
                 className="w-full pl-10 pr-11 py-2.5 text-sm bg-white border border-[#D1D5DB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/20 disabled:bg-gray-100"
               />
               <button
                 type="button"
                 onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                aria-label={showCurrentPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
+                aria-label={
+                  showCurrentPassword
+                    ? isId
+                      ? "Sembunyikan kata sandi"
+                      : "Hide password"
+                    : isId
+                      ? "Lihat kata sandi"
+                      : "Show password"
+                }
                 className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#9CA3AF] hover:text-[#4B5563] transition-colors focus:outline-none cursor-pointer"
               >
                 {showCurrentPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -778,7 +818,7 @@ export default function ProfilePage() {
               htmlFor="new-password"
               className="block text-xs font-semibold text-[#374151] mb-1.5"
             >
-              Kata Sandi Baru <span className="text-red-500">*</span>
+              {isId ? "Kata Sandi Baru" : "New Password"} <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF]">
@@ -791,14 +831,22 @@ export default function ProfilePage() {
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimal 8 karakter"
+                placeholder={isId ? "Minimal 8 karakter" : "Minimum 8 characters"}
                 disabled={savingPassword}
                 className="w-full pl-10 pr-11 py-2.5 text-sm bg-white border border-[#D1D5DB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/20 disabled:bg-gray-100"
               />
               <button
                 type="button"
                 onClick={() => setShowNewPassword(!showNewPassword)}
-                aria-label={showNewPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
+                aria-label={
+                  showNewPassword
+                    ? isId
+                      ? "Sembunyikan kata sandi"
+                      : "Hide password"
+                    : isId
+                      ? "Lihat kata sandi"
+                      : "Show password"
+                }
                 className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#9CA3AF] hover:text-[#4B5563] transition-colors focus:outline-none cursor-pointer"
               >
                 {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -812,7 +860,7 @@ export default function ProfilePage() {
               htmlFor="confirm-new-password"
               className="block text-xs font-semibold text-[#374151] mb-1.5"
             >
-              Konfirmasi Kata Sandi Baru <span className="text-red-500">*</span>
+              {isId ? "Konfirmasi Kata Sandi Baru" : "Confirm New Password"} <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9CA3AF]">
@@ -825,14 +873,22 @@ export default function ProfilePage() {
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Ulangi kata sandi baru"
+                placeholder={isId ? "Ulangi kata sandi baru" : "Repeat new password"}
                 disabled={savingPassword}
                 className="w-full pl-10 pr-11 py-2.5 text-sm bg-white border border-[#D1D5DB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/20 disabled:bg-gray-100"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                aria-label={showConfirmPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
+                aria-label={
+                  showConfirmPassword
+                    ? isId
+                      ? "Sembunyikan kata sandi"
+                      : "Hide password"
+                    : isId
+                      ? "Lihat kata sandi"
+                      : "Show password"
+                }
                 className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#9CA3AF] hover:text-[#4B5563] transition-colors focus:outline-none cursor-pointer"
               >
                 {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -848,10 +904,10 @@ export default function ProfilePage() {
             {savingPassword ? (
               <>
                 <Loader2 size={16} className="animate-spin" />
-                <span>Menyimpan Perubahan...</span>
+                <span>{isId ? "Menyimpan Perubahan..." : "Saving Changes..."}</span>
               </>
             ) : (
-              <span>Ubah Kata Sandi</span>
+              <span>{isId ? "Ubah Kata Sandi" : "Change Password"}</span>
             )}
           </button>
         </form>

@@ -129,7 +129,7 @@ export default function Navbar({ locale: propLocale, onLocaleChange }: NavbarPro
             </a>
           ))}
           <div className="pt-3 border-t border-[#E5E7EB] dark:border-gray-800 flex items-center justify-between">
-            <LanguageSwitcher />
+            <LanguageSwitcher align="left" />
             <div className="flex items-center gap-2">
               <Link
                 href="/login"

@@ -32,10 +32,13 @@ import {
 import type { Trip } from "@/lib/trips";
 import type { TripMember } from "@/lib/members";
 import { useToast } from "@/context/ToastContext";
+import { useLocale } from "@/context/LocaleContext";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
 
 export default function ManageTripsPage() {
   const { showToast } = useToast();
+  const { locale } = useLocale();
+  const isId = locale === "id";
   const [trips, setTrips] = useState<Trip[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -101,11 +104,11 @@ export default function ManageTripsPage() {
     if (!selectedTripForDetail) return;
     const trimmed = newMemberName.trim();
     if (!trimmed) {
-      setMemberError("Nama anggota wajib diisi.");
+      setMemberError(isId ? "Nama anggota wajib diisi." : "Member name is required.");
       return;
     }
     if (trimmed.length < 2 || trimmed.length > 100) {
-      setMemberError("Nama anggota harus antara 2 hingga 100 karakter.");
+      setMemberError(isId ? "Nama anggota harus antara 2 hingga 100 karakter." : "Member name must be between 2 and 100 characters.");
       return;
     }
 
@@ -119,18 +122,20 @@ export default function ManageTripsPage() {
       });
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
-        setMemberError(data.message || "Gagal menambahkan anggota.");
+        setMemberError(data.message || (isId ? "Gagal menambahkan anggota." : "Failed to add member."));
       } else {
         setNewMemberName("");
         showToast({
           type: "success",
-          title: "Anggota Ditambahkan",
-          message: `${trimmed} berhasil ditambahkan dengan kode: ${data.data?.member_code}`,
+          title: isId ? "Anggota Ditambahkan" : "Member Added",
+          message: isId
+            ? `${trimmed} berhasil ditambahkan dengan kode: ${data.data?.member_code}`
+            : `${trimmed} added successfully with code: ${data.data?.member_code}`,
         });
         fetchMembersForTrip(selectedTripForDetail.id);
       }
     } catch (err) {
-      setMemberError("Terjadi gangguan koneksi saat menambahkan anggota.");
+      setMemberError(isId ? "Terjadi gangguan koneksi saat menambahkan anggota." : "Connection error while adding member.");
     } finally {
       setIsAddingMember(false);
     }
@@ -149,8 +154,10 @@ export default function ManageTripsPage() {
       if (res.ok && data.status === "success") {
         showToast({
           type: "info",
-          title: "Status Diperbarui",
-          message: `Status anggota berhasil diubah menjadi ${newStatus === "active" ? "Aktif" : "Nonaktif"}.`,
+          title: isId ? "Status Diperbarui" : "Status Updated",
+          message: isId
+            ? `Status anggota berhasil diubah menjadi ${newStatus === "active" ? "Aktif" : "Nonaktif"}.`
+            : `Member status updated to ${newStatus === "active" ? "Active" : "Inactive"}.`,
         });
         fetchMembersForTrip(selectedTripForDetail.id);
       }
@@ -169,15 +176,15 @@ export default function ManageTripsPage() {
       if (res.ok && data.status === "success") {
         showToast({
           type: "success",
-          title: "Anggota Dihapus",
-          message: `${memberName} berhasil dihapus dari perjalanan.`,
+          title: isId ? "Anggota Dihapus" : "Member Removed",
+          message: isId ? `${memberName} berhasil dihapus dari perjalanan.` : `${memberName} removed from trip.`,
         });
         fetchMembersForTrip(selectedTripForDetail.id);
       } else {
         showToast({
           type: "error",
-          title: "Gagal Menghapus Anggota",
-          message: data.message || "Tidak dapat menghapus anggota.",
+          title: isId ? "Gagal Menghapus Anggota" : "Failed to Remove Member",
+          message: data.message || (isId ? "Tidak dapat menghapus anggota." : "Unable to remove member."),
         });
       }
     } catch (err) {
@@ -194,14 +201,14 @@ export default function ManageTripsPage() {
       });
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
-        setFetchError(data.message || "Gagal memuat daftar perjalanan.");
+        setFetchError(data.message || (isId ? "Gagal memuat daftar perjalanan." : "Failed to load trip list."));
         setTrips([]);
       } else {
         setTrips(data.data || []);
       }
     } catch (err) {
       console.error("[Manage Trips Fetch Error]", err);
-      setFetchError("Tidak dapat terhubung ke server. Pastikan API berjalan.");
+      setFetchError(isId ? "Tidak dapat terhubung ke server. Pastikan API berjalan." : "Unable to connect to server. Please ensure the API is running.");
     } finally {
       setIsLoading(false);
     }
@@ -260,19 +267,19 @@ export default function ManageTripsPage() {
     if (!selectedTripForEdit) return;
 
     if (!editName.trim()) {
-      setEditError("Nama perjalanan wajib diisi.");
+      setEditError(isId ? "Nama perjalanan wajib diisi." : "Trip name is required.");
       return;
     }
     if (!editDestination.trim()) {
-      setEditError("Destinasi utama wajib diisi.");
+      setEditError(isId ? "Destinasi utama wajib diisi." : "Main destination is required.");
       return;
     }
     if (!editStartDate || !editEndDate) {
-      setEditError("Tanggal mulai dan tanggal selesai wajib ditentukan.");
+      setEditError(isId ? "Tanggal mulai dan tanggal selesai wajib ditentukan." : "Start date and end date are required.");
       return;
     }
     if (editEndDate < editStartDate) {
-      setEditError("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.");
+      setEditError(isId ? "Tanggal selesai tidak boleh lebih awal dari tanggal mulai." : "End date cannot be earlier than start date.");
       return;
     }
 
@@ -295,11 +302,12 @@ export default function ManageTripsPage() {
 
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
-        setEditError(data.message || "Gagal memperbarui perjalanan.");
+        const msg = data.message || (isId ? "Gagal memperbarui perjalanan." : "Failed to update trip.");
+        setEditError(msg);
         showToast({
           type: "error",
-          title: "Gagal Memperbarui",
-          message: data.message || "Gagal memperbarui perjalanan.",
+          title: isId ? "Gagal Memperbarui" : "Failed to Update",
+          message: msg,
           duration: 4000,
         });
         setIsEditing(false);
@@ -310,8 +318,10 @@ export default function ManageTripsPage() {
       setSelectedTripForEdit(null);
       showToast({
         type: "success",
-        title: "Perjalanan Berhasil Diperbarui!",
-        message: `Rincian perjalanan "${updatedTripName}" berhasil disimpan.`,
+        title: isId ? "Perjalanan Berhasil Diperbarui!" : "Trip Updated Successfully!",
+        message: isId
+          ? `Rincian perjalanan "${updatedTripName}" berhasil disimpan.`
+          : `Trip details for "${updatedTripName}" have been saved.`,
         duration: 4000,
       });
       await fetchTrips();
@@ -319,8 +329,8 @@ export default function ManageTripsPage() {
       console.error("[Edit Trip Error]", err);
       showToast({
         type: "error",
-        title: "Gagal Memperbarui",
-        message: "Terjadi kesalahan jaringan saat menyimpan perubahan.",
+        title: isId ? "Gagal Memperbarui" : "Failed to Update",
+        message: isId ? "Terjadi kesalahan jaringan saat menyimpan perubahan." : "Network error while saving changes.",
         duration: 4000,
       });
     } finally {
@@ -342,11 +352,12 @@ export default function ManageTripsPage() {
 
       const data = await res.json();
       if (!res.ok || data.status !== "success") {
-        setDeleteError(data.message || "Gagal menghapus perjalanan.");
+        const msg = data.message || (isId ? "Gagal menghapus perjalanan." : "Failed to delete trip.");
+        setDeleteError(msg);
         showToast({
           type: "error",
-          title: "Gagal Menghapus",
-          message: data.message || "Gagal menghapus perjalanan.",
+          title: isId ? "Gagal Menghapus" : "Failed to Delete",
+          message: msg,
           duration: 4000,
         });
         setIsDeleting(false);
@@ -357,18 +368,20 @@ export default function ManageTripsPage() {
       setSelectedTripForDelete(null);
       showToast({
         type: "success",
-        title: "Perjalanan Berhasil Dihapus!",
-        message: `Perjalanan "${deletedTripName}" telah dihapus secara permanen.`,
+        title: isId ? "Perjalanan Berhasil Dihapus!" : "Trip Deleted Successfully!",
+        message: isId
+          ? `Perjalanan "${deletedTripName}" telah dihapus secara permanen.`
+          : `Trip "${deletedTripName}" has been permanently deleted.`,
         duration: 4000,
       });
       await fetchTrips();
     } catch (err) {
       console.error("[Delete Trip Error]", err);
-      setDeleteError("Terjadi kesalahan jaringan.");
+      setDeleteError(isId ? "Terjadi kesalahan jaringan." : "Network error occurred.");
       showToast({
         type: "error",
-        title: "Gagal Menghapus",
-        message: "Terjadi kesalahan jaringan saat menghapus perjalanan.",
+        title: isId ? "Gagal Menghapus" : "Failed to Delete",
+        message: isId ? "Terjadi kesalahan jaringan saat menghapus perjalanan." : "Network error while deleting trip.",
         duration: 4000,
       });
     } finally {
@@ -381,10 +394,14 @@ export default function ManageTripsPage() {
     setCopiedCode(code);
     showToast({
       type: "success",
-      title: "Kode Berhasil Disalin",
+      title: isId ? "Kode Berhasil Disalin" : "Code Copied",
       message: label
-        ? `Kode akses ${label} (${code}) berhasil disalin!`
-        : `Trip Code "${code}" telah disalin ke clipboard!`,
+        ? isId
+          ? `Kode akses ${label} (${code}) berhasil disalin!`
+          : `Access code for ${label} (${code}) copied!`
+        : isId
+          ? `Trip Code "${code}" telah disalin ke clipboard!`
+          : `Trip Code "${code}" copied to clipboard!`,
       duration: 2500,
     });
     setTimeout(() => setCopiedCode(null), 2000);
@@ -394,12 +411,13 @@ export default function ManageTripsPage() {
     try {
       const sDate = new Date(s);
       const eDate = new Date(e);
-      const sFormatted = sDate.toLocaleDateString("id-ID", {
+      const dateLocale = isId ? "id-ID" : "en-US";
+      const sFormatted = sDate.toLocaleDateString(dateLocale, {
         day: "numeric",
         month: "short",
         year: "numeric",
       });
-      const eFormatted = eDate.toLocaleDateString("id-ID", {
+      const eFormatted = eDate.toLocaleDateString(dateLocale, {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -416,12 +434,12 @@ export default function ManageTripsPage() {
     const eIso = String(e).split("T")[0];
 
     if (todayStr < sIso) {
-      return { key: "upcoming", label: "Mendatang", color: "bg-blue-50 text-blue-700 border-blue-200" };
+      return { key: "upcoming", label: isId ? "Mendatang" : "Upcoming", color: "bg-blue-50 text-blue-700 border-blue-200" };
     }
     if (todayStr > eIso) {
-      return { key: "past", label: "Selesai", color: "bg-gray-100 text-gray-600 border-gray-200" };
+      return { key: "past", label: isId ? "Selesai" : "Completed", color: "bg-gray-100 text-gray-600 border-gray-200" };
     }
-    return { key: "ongoing", label: "Sedang Berlangsung", color: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+    return { key: "ongoing", label: isId ? "Sedang Berlangsung" : "Ongoing", color: "bg-emerald-50 text-emerald-700 border-emerald-200" };
   };
 
   return (
@@ -434,10 +452,12 @@ export default function ManageTripsPage() {
             <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
               <Compass size={20} />
             </span>
-            Manage Trip
+            {isId ? "Kelola Perjalanan" : "Manage Trips"}
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-1">
-            Lihat daftar perjalanan aktif, periksa kode perjalanan, dan kelola rincian liburanmu.
+            {isId
+              ? "Lihat daftar perjalanan aktif, periksa kode perjalanan, dan kelola rincian liburanmu."
+              : "View active trips, check trip codes, and manage your holiday details."}
           </p>
         </div>
 
@@ -446,7 +466,7 @@ export default function ManageTripsPage() {
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-semibold text-xs sm:text-sm transition-all shadow-xs self-start sm:self-center"
         >
           <PlusCircle size={16} />
-          <span>Buat Trip Baru</span>
+          <span>{isId ? "Buat Trip Baru" : "Create New Trip"}</span>
         </Link>
       </div>
 
@@ -459,7 +479,11 @@ export default function ManageTripsPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari perjalanan berdasarkan nama, destinasi, atau Trip Code..."
+            placeholder={
+              isId
+                ? "Cari perjalanan berdasarkan nama, destinasi, atau Trip Code..."
+                : "Search trips by name, destination, or Trip Code..."
+            }
             className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] placeholder-[#9CA3AF] focus:outline-none focus:border-[#F97316] transition-colors"
           />
           {searchQuery && (
@@ -481,12 +505,12 @@ export default function ManageTripsPage() {
             </div>
             <select
               id="type-filter"
-              aria-label="Filter berdasarkan jenis perjalanan"
+              aria-label={isId ? "Filter berdasarkan jenis perjalanan" : "Filter by trip type"}
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as "all" | "solo" | "group")}
               className="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] font-medium appearance-none focus:outline-none focus:border-[#F97316] transition-colors cursor-pointer shadow-2xs hover:border-gray-300"
             >
-              <option value="all">Semua Jenis</option>
+              <option value="all">{isId ? "Semua Jenis" : "All Types"}</option>
               <option value="solo">Solo Trip</option>
               <option value="group">Group Trip</option>
             </select>
@@ -500,15 +524,15 @@ export default function ManageTripsPage() {
             </div>
             <select
               id="status-filter"
-              aria-label="Filter berdasarkan status perjalanan"
+              aria-label={isId ? "Filter berdasarkan status perjalanan" : "Filter by trip status"}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as "all" | "ongoing" | "upcoming" | "past")}
               className="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] font-medium appearance-none focus:outline-none focus:border-[#F97316] transition-colors cursor-pointer shadow-2xs hover:border-gray-300"
             >
-              <option value="all">Semua Status</option>
-              <option value="ongoing">Sedang Berlangsung</option>
-              <option value="upcoming">Mendatang</option>
-              <option value="past">Selesai</option>
+              <option value="all">{isId ? "Semua Status" : "All Statuses"}</option>
+              <option value="ongoing">{isId ? "Sedang Berlangsung" : "Ongoing"}</option>
+              <option value="upcoming">{isId ? "Mendatang" : "Upcoming"}</option>
+              <option value="past">{isId ? "Selesai" : "Completed"}</option>
             </select>
             <ChevronDown size={15} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none" />
           </div>
@@ -542,13 +566,15 @@ export default function ManageTripsPage() {
         /* Error State */
         <div className="bg-red-50 rounded-2xl border border-red-200 p-8 text-center max-w-lg mx-auto">
           <AlertCircle size={32} className="text-red-500 mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-red-900 mb-1">Gagal Memuat Data Perjalanan</h3>
+          <h3 className="text-sm font-bold text-red-900 mb-1">
+            {isId ? "Gagal Memuat Data Perjalanan" : "Failed to Load Trip Data"}
+          </h3>
           <p className="text-xs text-red-700 mb-4">{fetchError}</p>
           <button
             onClick={fetchTrips}
             className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors"
           >
-            Coba Lagi
+            {isId ? "Coba Lagi" : "Try Again"}
           </button>
         </div>
       ) : filteredTrips.length === 0 ? (
@@ -558,12 +584,22 @@ export default function ManageTripsPage() {
             <Compass size={28} />
           </div>
           <h3 className="text-base font-bold text-[#1F2937] mb-1.5">
-            {trips.length === 0 ? "Belum Ada Perjalanan Tersimpan" : "Tidak Ada Perjalanan yang Cocok"}
+            {trips.length === 0
+              ? isId
+                ? "Belum Ada Perjalanan Tersimpan"
+                : "No Saved Trips Yet"
+              : isId
+                ? "Tidak Ada Perjalanan yang Cocok"
+                : "No Matching Trips Found"}
           </h3>
           <p className="text-xs sm:text-sm text-[#6B7280] max-w-sm mx-auto leading-relaxed mb-6">
             {trips.length === 0
-              ? "Kamu belum membuat perjalanan apapun. Mulai dengan membuat perjalanan pertama untuk mengelola jadwal, transportasi, dan anggaranmu."
-              : "Coba sesuaikan kata kunci pencarian atau ubah filter jenis dan status perjalanan."}
+              ? isId
+                ? "Kamu belum membuat perjalanan apapun. Mulai dengan membuat perjalanan pertama untuk mengelola jadwal, transportasi, dan anggaranmu."
+                : "You haven't created any trips yet. Start by creating your first trip to manage your schedule, transportation, and budget."
+              : isId
+                ? "Coba sesuaikan kata kunci pencarian atau ubah filter jenis dan status perjalanan."
+                : "Try adjusting your search keywords or changing the trip type and status filters."}
           </p>
 
           {trips.length === 0 ? (
@@ -572,7 +608,7 @@ export default function ManageTripsPage() {
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold transition-all shadow-xs"
             >
               <PlusCircle size={16} />
-              <span>Buat Perjalanan Pertama</span>
+              <span>{isId ? "Buat Perjalanan Pertama" : "Create First Trip"}</span>
             </Link>
           ) : (
             <button
@@ -583,7 +619,7 @@ export default function ManageTripsPage() {
               }}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold transition-all"
             >
-              Reset Filter
+              {isId ? "Reset Filter" : "Reset Filters"}
             </button>
           )}
         </div>
@@ -660,7 +696,7 @@ export default function ManageTripsPage() {
                     <button
                       type="button"
                       onClick={() => handleCopyCode(trip.trip_code)}
-                      title="Salin Trip Code"
+                      title={isId ? "Salin Trip Code" : "Copy Trip Code"}
                       className="text-[#EA580C] hover:text-[#C2410C] p-1 rounded-md hover:bg-orange-100 transition-colors"
                     >
                       {copiedCode === trip.trip_code ? <Check size={13} /> : <Copy size={13} />}
@@ -675,7 +711,7 @@ export default function ManageTripsPage() {
                       className="py-1.5 px-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-[#4B5563] text-xs font-semibold transition-colors flex items-center justify-center gap-1 border border-gray-200 cursor-pointer"
                     >
                       <Eye size={13} />
-                      <span>Detail</span>
+                      <span>{isId ? "Detail" : "Details"}</span>
                     </button>
                     <button
                       type="button"
@@ -683,7 +719,7 @@ export default function ManageTripsPage() {
                       className="py-1.5 px-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-[#4B5563] text-xs font-semibold transition-colors flex items-center justify-center gap-1 border border-gray-200 cursor-pointer"
                     >
                       <Edit2 size={13} />
-                      <span>Edit</span>
+                      <span>{isId ? "Edit" : "Edit"}</span>
                     </button>
                     <button
                       type="button"
@@ -691,7 +727,7 @@ export default function ManageTripsPage() {
                       className="py-1.5 px-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors flex items-center justify-center gap-1 border border-red-200 cursor-pointer"
                     >
                       <Trash2 size={13} />
-                      <span>Hapus</span>
+                      <span>{isId ? "Hapus" : "Delete"}</span>
                     </button>
                   </div>
                 </div>
@@ -716,7 +752,9 @@ export default function ManageTripsPage() {
                 <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
                   <Compass size={18} />
                 </span>
-                <h3 className="text-base font-bold text-[#1F2937]">Detail Perjalanan</h3>
+                <h3 className="text-base font-bold text-[#1F2937]">
+                  {isId ? "Detail Perjalanan" : "Trip Details"}
+                </h3>
               </div>
               <button
                 onClick={() => setSelectedTripForDetail(null)}
@@ -728,14 +766,18 @@ export default function ManageTripsPage() {
 
             <div className="space-y-3.5 text-xs">
               <div>
-                <span className="text-[#9CA3AF] block mb-0.5">Nama Perjalanan</span>
+                <span className="text-[#9CA3AF] block mb-0.5">
+                  {isId ? "Nama Perjalanan" : "Trip Name"}
+                </span>
                 <span className="text-sm font-bold text-[#1F2937]">
                   {selectedTripForDetail.trip_name}
                 </span>
               </div>
 
               <div>
-                <span className="text-[#9CA3AF] block mb-0.5">Destinasi Utama</span>
+                <span className="text-[#9CA3AF] block mb-0.5">
+                  {isId ? "Destinasi Utama" : "Main Destination"}
+                </span>
                 <span className="text-xs font-semibold text-[#1F2937] flex items-center gap-1">
                   <MapPin size={13} className="text-[#F97316]" />
                   {selectedTripForDetail.destination}
@@ -744,7 +786,9 @@ export default function ManageTripsPage() {
 
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-100">
-                  <span className="text-[#9CA3AF] block mb-0.5 text-[11px]">Jenis Perjalanan</span>
+                  <span className="text-[#9CA3AF] block mb-0.5 text-[11px]">
+                    {isId ? "Jenis Perjalanan" : "Trip Type"}
+                  </span>
                   <span className="font-bold text-[#1F2937] uppercase tracking-wide text-xs">
                     {selectedTripForDetail.trip_type === "solo" ? "Solo Trip" : "Group Trip"}
                   </span>
@@ -759,7 +803,7 @@ export default function ManageTripsPage() {
                     <button
                       onClick={() => handleCopyCode(selectedTripForDetail.trip_code)}
                       className="text-[#EA580C] hover:text-[#C2410C] cursor-pointer"
-                      title="Salin Trip Code"
+                      title={isId ? "Salin Trip Code" : "Copy Trip Code"}
                     >
                       {copiedCode === selectedTripForDetail.trip_code ? (
                         <Check size={13} />
@@ -772,7 +816,9 @@ export default function ManageTripsPage() {
               </div>
 
               <div>
-                <span className="text-[#9CA3AF] block mb-0.5">Jadwal Perjalanan</span>
+                <span className="text-[#9CA3AF] block mb-0.5">
+                  {isId ? "Jadwal Perjalanan" : "Trip Schedule"}
+                </span>
                 <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-100 flex items-center gap-2">
                   <Calendar size={14} className="text-[#F97316]" />
                   <span className="font-medium text-[#1F2937]">
@@ -786,7 +832,9 @@ export default function ManageTripsPage() {
 
               {selectedTripForDetail.description && (
                 <div>
-                  <span className="text-[#9CA3AF] block mb-0.5">Deskripsi Singkat</span>
+                  <span className="text-[#9CA3AF] block mb-0.5">
+                    {isId ? "Deskripsi Singkat" : "Short Description"}
+                  </span>
                   <p className="p-3 rounded-xl bg-gray-50 border border-gray-100 text-[#4B5563] leading-relaxed">
                     {selectedTripForDetail.description}
                   </p>
@@ -799,22 +847,28 @@ export default function ManageTripsPage() {
                   <div className="flex items-center gap-1.5">
                     <Users size={15} className="text-[#F97316]" />
                     <span className="font-bold text-[#1F2937] text-xs">
-                      Anggota Perjalanan & Kode Akses ({tripMembers.length})
+                      {isId
+                        ? `Anggota Perjalanan & Kode Akses (${tripMembers.length})`
+                        : `Trip Members & Access Codes (${tripMembers.length})`}
                     </span>
                   </div>
                   <span className="text-[11px] text-[#6B7280]">
-                    Bagikan kode akses unik ke masing-masing anggota
+                    {isId
+                      ? "Bagikan kode akses unik ke masing-masing anggota"
+                      : "Share unique access codes with each member"}
                   </span>
                 </div>
 
                 {isLoadingMembers ? (
                   <div className="py-4 flex items-center justify-center gap-2 text-xs text-[#9CA3AF]">
                     <Loader2 size={14} className="animate-spin text-[#F97316]" />
-                    <span>Memuat daftar anggota...</span>
+                    <span>{isId ? "Memuat daftar anggota..." : "Loading member list..."}</span>
                   </div>
                 ) : tripMembers.length === 0 ? (
                   <div className="p-3 rounded-xl bg-gray-50 border border-gray-100 text-center text-gray-500 text-xs">
-                    Belum ada anggota yang terdaftar pada perjalanan ini.
+                    {isId
+                      ? "Belum ada anggota yang terdaftar pada perjalanan ini."
+                      : "No members registered for this trip yet."}
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
@@ -848,7 +902,13 @@ export default function ManageTripsPage() {
                                     : "bg-gray-200 text-gray-600"
                                 }`}
                               >
-                                {member.status === "active" ? "Aktif" : "Nonaktif"}
+                                {member.status === "active"
+                                  ? isId
+                                    ? "Aktif"
+                                    : "Active"
+                                  : isId
+                                    ? "Nonaktif"
+                                    : "Inactive"}
                               </span>
                             </div>
                           </div>
@@ -864,7 +924,7 @@ export default function ManageTripsPage() {
                               <button
                                 type="button"
                                 onClick={() => handleCopyCode(member.member_code, member.name)}
-                                title={`Salin kode akses ${member.name}`}
+                                title={isId ? `Salin kode akses ${member.name}` : `Copy access code for ${member.name}`}
                                 className="text-gray-400 hover:text-[#EA580C] p-0.5 cursor-pointer"
                               >
                                 {copiedCode === member.member_code ? (
@@ -875,7 +935,9 @@ export default function ManageTripsPage() {
                               </button>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-gray-400 italic">Admin Pembuat</span>
+                            <span className="text-[11px] text-gray-400 italic">
+                              {isId ? "Admin Pembuat" : "Trip Creator"}
+                            </span>
                           )}
 
                           {member.role !== "admin" && (
@@ -889,13 +951,19 @@ export default function ManageTripsPage() {
                                     : "border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
                                 }`}
                               >
-                                {member.status === "active" ? "Nonaktifkan" : "Aktifkan"}
+                                {member.status === "active"
+                                  ? isId
+                                    ? "Nonaktifkan"
+                                    : "Deactivate"
+                                  : isId
+                                    ? "Aktifkan"
+                                    : "Activate"}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteMemberFromTrip(member.id, member.name)}
                                 className="text-gray-400 hover:text-red-500 p-1 rounded-md transition-colors cursor-pointer"
-                                title="Hapus anggota"
+                                title={isId ? "Hapus anggota" : "Remove member"}
                               >
                                 <Trash2 size={12} />
                               </button>
@@ -917,7 +985,7 @@ export default function ManageTripsPage() {
                       setNewMemberName(e.target.value);
                       if (memberError) setMemberError(null);
                     }}
-                    placeholder="Tambah anggota baru (contoh: Siti)..."
+                    placeholder={isId ? "Tambah anggota baru (contoh: Siti)..." : "Add new member (e.g., Sarah)..."}
                     className="flex-1 px-3 py-1.5 text-xs bg-white border border-[#E5E7EB] rounded-lg text-[#1F2937] placeholder-[#9CA3AF] focus:border-[#F97316] focus:outline-none"
                   />
                   <button
@@ -930,7 +998,7 @@ export default function ManageTripsPage() {
                     ) : (
                       <Plus size={13} />
                     )}
-                    <span>Tambah</span>
+                    <span>{isId ? "Tambah" : "Add"}</span>
                   </button>
                 </form>
                 {memberError && (
@@ -942,9 +1010,9 @@ export default function ManageTripsPage() {
               </div>
 
               <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-[#9CA3AF]">
-                <span>Dibuat pada:</span>
+                <span>{isId ? "Dibuat pada:" : "Created on:"}</span>
                 <span>
-                  {new Date(selectedTripForDetail.created_at).toLocaleDateString("id-ID", {
+                  {new Date(selectedTripForDetail.created_at).toLocaleDateString(isId ? "id-ID" : "en-US", {
                     day: "numeric",
                     month: "long",
                     year: "numeric",
@@ -964,7 +1032,7 @@ export default function ManageTripsPage() {
                 className="px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 size={13} />
-                <span>Hapus Trip</span>
+                <span>{isId ? "Hapus Trip" : "Delete Trip"}</span>
               </button>
 
               <div className="flex items-center gap-2">
@@ -973,7 +1041,7 @@ export default function ManageTripsPage() {
                   onClick={() => setSelectedTripForDetail(null)}
                   className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-[#374151] font-semibold text-xs transition-colors cursor-pointer"
                 >
-                  Tutup
+                  {isId ? "Tutup" : "Close"}
                 </button>
                 <button
                   type="button"
@@ -985,7 +1053,7 @@ export default function ManageTripsPage() {
                   className="px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <Edit2 size={13} />
-                  <span>Edit Trip</span>
+                  <span>{isId ? "Edit Trip" : "Edit Trip"}</span>
                 </button>
               </div>
             </div>
@@ -1008,7 +1076,9 @@ export default function ManageTripsPage() {
                 <span className="p-1.5 rounded-lg bg-orange-100 text-[#EA580C]">
                   <Edit2 size={18} />
                 </span>
-                <h3 className="text-base font-bold text-[#1F2937]">Edit Perjalanan</h3>
+                <h3 className="text-base font-bold text-[#1F2937]">
+                  {isId ? "Edit Perjalanan" : "Edit Trip"}
+                </h3>
               </div>
               <button
                 onClick={() => !isEditing && setSelectedTripForEdit(null)}
@@ -1029,7 +1099,7 @@ export default function ManageTripsPage() {
             <form onSubmit={handleSubmitEdit} className="space-y-4 text-xs">
               <div>
                 <label className="block font-semibold text-[#374151] mb-1">
-                  Nama Perjalanan <span className="text-red-500">*</span>
+                  {isId ? "Nama Perjalanan" : "Trip Name"} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -1043,7 +1113,7 @@ export default function ManageTripsPage() {
 
               <div>
                 <label className="block font-semibold text-[#374151] mb-1">
-                  Destinasi Utama <span className="text-red-500">*</span>
+                  {isId ? "Destinasi Utama" : "Main Destination"} <span className="text-red-500">*</span>
                 </label>
                 <LocationAutocomplete
                   value={editDestination}
@@ -1051,12 +1121,14 @@ export default function ManageTripsPage() {
                   selectField="displayName"
                   disabled={isEditing}
                   required
-                  placeholder="Contoh: Bali, Indonesia"
+                  placeholder={isId ? "Contoh: Bali, Indonesia" : "Example: Bali, Indonesia"}
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-[#374151] mb-1">Jenis Perjalanan</label>
+                <label className="block font-semibold text-[#374151] mb-1">
+                  {isId ? "Jenis Perjalanan" : "Trip Type"}
+                </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1088,7 +1160,7 @@ export default function ManageTripsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-[#374151] mb-1">
-                    Tanggal Mulai <span className="text-red-500">*</span>
+                    {isId ? "Tanggal Mulai" : "Start Date"} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -1101,7 +1173,7 @@ export default function ManageTripsPage() {
                 </div>
                 <div>
                   <label className="block font-semibold text-[#374151] mb-1">
-                    Tanggal Selesai <span className="text-red-500">*</span>
+                    {isId ? "Tanggal Selesai" : "End Date"} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -1116,14 +1188,14 @@ export default function ManageTripsPage() {
 
               <div>
                 <label className="block font-semibold text-[#374151] mb-1">
-                  Deskripsi Singkat (Opsional)
+                  {isId ? "Deskripsi Singkat (Opsional)" : "Short Description (Optional)"}
                 </label>
                 <textarea
                   rows={3}
                   disabled={isEditing}
                   value={editDescription}
                   onChange={(e) => setEditDescription(e.target.value)}
-                  placeholder="Catatan tambahan..."
+                  placeholder={isId ? "Catatan tambahan..." : "Additional notes..."}
                   className="w-full px-3.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316]"
                 />
               </div>
@@ -1135,7 +1207,7 @@ export default function ManageTripsPage() {
                   onClick={() => setSelectedTripForEdit(null)}
                   className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs transition-colors"
                 >
-                  Batal
+                  {isId ? "Batal" : "Cancel"}
                 </button>
                 <button
                   type="submit"
@@ -1145,10 +1217,10 @@ export default function ManageTripsPage() {
                   {isEditing ? (
                     <>
                       <Loader2 size={14} className="animate-spin" />
-                      <span>Menyimpan...</span>
+                      <span>{isId ? "Menyimpan..." : "Saving..."}</span>
                     </>
                   ) : (
-                    <span>Simpan Perubahan</span>
+                    <span>{isId ? "Simpan Perubahan" : "Save Changes"}</span>
                   )}
                 </button>
               </div>
@@ -1172,9 +1244,11 @@ export default function ManageTripsPage() {
                 <AlertTriangle size={24} />
               </div>
               <div>
-                <h3 className="text-base font-bold text-[#1F2937]">Hapus Perjalanan Permanen?</h3>
+                <h3 className="text-base font-bold text-[#1F2937]">
+                  {isId ? "Hapus Perjalanan Permanen?" : "Delete Trip Permanently?"}
+                </h3>
                 <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
-                  Konfirmasi penghapusan untuk perjalanan:
+                  {isId ? "Konfirmasi penghapusan untuk perjalanan:" : "Confirm deletion for trip:"}
                 </p>
                 <p className="text-xs font-bold text-red-600 mt-0.5">
                   &ldquo;{selectedTripForDelete.trip_name}&rdquo; ({selectedTripForDelete.destination})
@@ -1183,9 +1257,13 @@ export default function ManageTripsPage() {
             </div>
 
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 leading-relaxed space-y-1">
-              <p className="font-semibold text-red-900">Perhatian: Tindakan ini permanen!</p>
+              <p className="font-semibold text-red-900">
+                {isId ? "Perhatian: Tindakan ini permanen!" : "Warning: This action is permanent!"}
+              </p>
               <p>
-                Seluruh data terkait perjalanan ini termasuk itinerary, transportasi, checklist, anggaran, dan catatan akan dihapus secara permanen dari basis data dan tidak dapat dikembalikan.
+                {isId
+                  ? "Seluruh data terkait perjalanan ini termasuk itinerary, transportasi, checklist, anggaran, dan catatan akan dihapus secara permanen dari basis data dan tidak dapat dikembalikan."
+                  : "All data associated with this trip including itinerary, transportation, checklist, budget, and notes will be permanently deleted from the database and cannot be recovered."}
               </p>
             </div>
 
@@ -1203,7 +1281,7 @@ export default function ManageTripsPage() {
                 onClick={() => setSelectedTripForDelete(null)}
                 className="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs transition-colors"
               >
-                Batal
+                {isId ? "Batal" : "Cancel"}
               </button>
               <button
                 type="button"
@@ -1214,12 +1292,12 @@ export default function ManageTripsPage() {
                 {isDeleting ? (
                   <>
                     <Loader2 size={14} className="animate-spin" />
-                    <span>Menghapus...</span>
+                    <span>{isId ? "Menghapus..." : "Deleting..."}</span>
                   </>
                 ) : (
                   <>
                     <Trash2 size={14} />
-                    <span>Ya, Hapus Permanen</span>
+                    <span>{isId ? "Ya, Hapus Permanen" : "Yes, Delete Permanently"}</span>
                   </>
                 )}
               </button>

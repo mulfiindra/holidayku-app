@@ -17,11 +17,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { useToast } from "@/context/ToastContext";
+import { useLocale } from "@/context/LocaleContext";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
 
 export default function CreateTripPage() {
   const router = useRouter();
   const { showToast } = useToast();
+  const { locale } = useLocale();
+  const isId = locale === "id";
 
   const [tripName, setTripName] = useState("");
   const [destination, setDestination] = useState("");
@@ -86,29 +89,29 @@ export default function CreateTripPage() {
     } = {};
 
     if (!tripName.trim()) {
-      errors.tripName = "Nama perjalanan tidak boleh kosong.";
+      errors.tripName = isId ? "Nama perjalanan tidak boleh kosong." : "Trip name cannot be empty.";
     } else if (tripName.trim().length > 150) {
-      errors.tripName = "Nama perjalanan maksimal 150 karakter.";
+      errors.tripName = isId ? "Nama perjalanan maksimal 150 karakter." : "Trip name maximum is 150 characters.";
     }
 
     if (!destination.trim()) {
-      errors.destination = "Destinasi perjalanan tidak boleh kosong.";
+      errors.destination = isId ? "Destinasi perjalanan tidak boleh kosong." : "Trip destination cannot be empty.";
     }
 
     if (!startDate) {
-      errors.dates = "Tanggal mulai wajib diisi.";
+      errors.dates = isId ? "Tanggal mulai wajib diisi." : "Start date is required.";
     } else if (!endDate) {
-      errors.dates = "Tanggal selesai wajib diisi.";
+      errors.dates = isId ? "Tanggal selesai wajib diisi." : "End date is required.";
     } else {
       const start = new Date(startDate);
       const end = new Date(endDate);
       if (end < start) {
-        errors.dates = "Tanggal selesai tidak boleh sebelum tanggal mulai.";
+        errors.dates = isId ? "Tanggal selesai tidak boleh sebelum tanggal mulai." : "End date cannot be earlier than start date.";
       }
     }
 
     if (description && description.length > 1000) {
-      errors.description = "Deskripsi maksimal 1000 karakter.";
+      errors.description = isId ? "Deskripsi maksimal 1000 karakter." : "Description maximum is 1000 characters.";
     }
 
     setFieldErrors(errors);
@@ -149,8 +152,8 @@ export default function CreateTripPage() {
       if (!res.ok || data.status !== "success") {
         showToast({
           type: "error",
-          title: "Gagal Membuat Perjalanan",
-          message: data.message || "Gagal membuat perjalanan baru.",
+          title: isId ? "Gagal Membuat Perjalanan" : "Failed to Create Trip",
+          message: data.message || (isId ? "Gagal membuat perjalanan baru." : "Failed to create new trip."),
           duration: 4000,
         });
         setIsSubmitting(false);
@@ -161,11 +164,15 @@ export default function CreateTripPage() {
 
       showToast({
         type: "success",
-        title: "Perjalanan Berhasil Dibuat!",
+        title: isId ? "Perjalanan Berhasil Dibuat!" : "Trip Created Successfully!",
         message:
           createdMemberCount > 0
-            ? `Perjalanan "${data.data?.trip_name}" dan ${createdMemberCount} kode akses anggota berhasil dibuat.`
-            : `Perjalanan "${data.data?.trip_name}" siap dengan Trip Code: ${data.data?.trip_code}`,
+            ? isId
+              ? `Perjalanan "${data.data?.trip_name}" dan ${createdMemberCount} kode akses anggota berhasil dibuat.`
+              : `Trip "${data.data?.trip_name}" and ${createdMemberCount} member access codes created successfully.`
+            : isId
+              ? `Perjalanan "${data.data?.trip_name}" siap dengan Trip Code: ${data.data?.trip_code}`
+              : `Trip "${data.data?.trip_name}" is ready with Trip Code: ${data.data?.trip_code}`,
         duration: 4500,
       });
 
@@ -185,8 +192,8 @@ export default function CreateTripPage() {
       console.error("[Create Trip Error]", err);
       showToast({
         type: "error",
-        title: "Koneksi Terputus",
-        message: "Tidak dapat terhubung ke server. Pastikan koneksi stabil.",
+        title: isId ? "Koneksi Terputus" : "Connection Lost",
+        message: isId ? "Tidak dapat terhubung ke server. Pastikan koneksi stabil." : "Unable to connect to the server. Please check your connection.",
         duration: 4000,
       });
       setIsSubmitting(false);
@@ -201,7 +208,7 @@ export default function CreateTripPage() {
         className="inline-flex items-center gap-2 text-xs font-medium text-[#6B7280] dark:text-gray-400 hover:text-[#F97316] dark:hover:text-[#F97316] transition-colors"
       >
         <ArrowLeft size={14} />
-        <span>Kembali ke Dashboard</span>
+        <span>{isId ? "Kembali ke Dashboard" : "Back to Dashboard"}</span>
       </Link>
 
       {/* Header section */}
@@ -211,16 +218,18 @@ export default function CreateTripPage() {
             <span className="p-1.5 rounded-lg bg-orange-100 dark:bg-orange-950/60 text-[#EA580C] dark:text-orange-400">
               <PlusCircle size={20} />
             </span>
-            Create Your Trip
+            {isId ? "Buat Perjalanan" : "Create Your Trip"}
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] dark:text-gray-400 mt-1">
-            Mulai rencanakan destinasi liburan baru dan tentukan jadwal keberangkatan.
+            {isId
+              ? "Mulai rencanakan destinasi liburan baru dan tentukan jadwal keberangkatan."
+              : "Start planning a new holiday destination and set your departure schedule."}
           </p>
         </div>
 
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 self-start sm:self-center">
           <Sparkles size={14} />
-          Fitur Aktif
+          {isId ? "Fitur Aktif" : "Active Feature"}
         </span>
       </div>
 
@@ -233,7 +242,7 @@ export default function CreateTripPage() {
               htmlFor="tripName"
               className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
             >
-              Nama Perjalanan / Trip <span className="text-red-500">*</span>
+              {isId ? "Nama Perjalanan / Trip" : "Trip Name"} <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <input
@@ -247,7 +256,7 @@ export default function CreateTripPage() {
                     setFieldErrors((prev) => ({ ...prev, tripName: undefined }));
                   }
                 }}
-                placeholder="Contoh: Liburan Akhir Tahun di Bali"
+                placeholder={isId ? "Contoh: Liburan Akhir Tahun di Bali" : "Example: Year-End Holiday in Bali"}
                 className={`w-full px-3.5 py-2.5 text-sm bg-white dark:bg-gray-800 border ${
                   fieldErrors.tripName
                     ? "border-red-400 focus:border-red-500"
@@ -269,7 +278,7 @@ export default function CreateTripPage() {
               htmlFor="destination"
               className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
             >
-              Destinasi Utama <span className="text-red-500">*</span>
+              {isId ? "Destinasi Utama" : "Main Destination"} <span className="text-red-500">*</span>
             </label>
             <LocationAutocomplete
               id="destination"
@@ -284,7 +293,7 @@ export default function CreateTripPage() {
               disabled={isSubmitting}
               required
               hasError={!!fieldErrors.destination}
-              placeholder="Contoh: Bali, Indonesia"
+              placeholder={isId ? "Contoh: Bali, Indonesia" : "Example: Bali, Indonesia"}
             />
             {fieldErrors.destination && (
               <p className="mt-1 text-xs text-red-600 dark:text-red-400 flex items-center gap-1">
@@ -297,7 +306,7 @@ export default function CreateTripPage() {
           {/* Trip Type (Solo / Group) */}
           <div>
             <label className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5">
-              Jenis Perjalanan <span className="text-red-500">*</span>
+              {isId ? "Jenis Perjalanan" : "Trip Type"} <span className="text-red-500">*</span>
             </label>
             <div className="grid grid-cols-2 gap-3">
               <button
@@ -328,7 +337,9 @@ export default function CreateTripPage() {
                 >
                   Solo Trip
                 </span>
-                <span className="text-[11px] text-[#6B7280] dark:text-gray-400">Perjalanan mandiri</span>
+                <span className="text-[11px] text-[#6B7280] dark:text-gray-400">
+                  {isId ? "Perjalanan mandiri" : "Solo travel"}
+                </span>
               </button>
 
               <button
@@ -359,7 +370,9 @@ export default function CreateTripPage() {
                 >
                   Group Trip
                 </span>
-                <span className="text-[11px] text-[#6B7280] dark:text-gray-400">Bersama teman / keluarga</span>
+                <span className="text-[11px] text-[#6B7280] dark:text-gray-400">
+                  {isId ? "Bersama teman / keluarga" : "With friends / family"}
+                </span>
               </button>
             </div>
           </div>
@@ -371,11 +384,15 @@ export default function CreateTripPage() {
                 <div>
                   <label className="text-xs font-semibold text-[#374151] dark:text-gray-300 flex items-center gap-1.5">
                     <Users size={15} className="text-[#F97316]" />
-                    <span>Daftar Anggota Perjalanan</span>
-                    <span className="text-[11px] font-normal text-[#9CA3AF]">(Opsional)</span>
+                    <span>{isId ? "Daftar Anggota Perjalanan" : "Trip Member List"}</span>
+                    <span className="text-[11px] font-normal text-[#9CA3AF]">
+                      {isId ? "(Opsional)" : "(Optional)"}
+                    </span>
                   </label>
                   <p className="text-[11px] text-[#6B7280] dark:text-gray-400 mt-0.5">
-                    Setiap anggota akan mendapatkan kode akses personal unik (MEM-XXXXXX) untuk melihat trip dan checklist mereka.
+                    {isId
+                      ? "Setiap anggota akan mendapatkan kode akses personal unik (MEM-XXXXXX) untuk melihat trip dan checklist mereka."
+                      : "Each member will receive a unique personal access code (MEM-XXXXXX) to view the trip and their checklist."}
                   </p>
                 </div>
                 <button
@@ -385,21 +402,23 @@ export default function CreateTripPage() {
                   className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F97316] bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-100 dark:hover:bg-orange-900/60 border border-orange-200/80 dark:border-orange-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Plus size={13} />
-                  <span>Tambah Anggota</span>
+                  <span>{isId ? "Tambah Anggota" : "Add Member"}</span>
                 </button>
               </div>
 
               {members.length === 0 ? (
                 <div className="text-center py-4 px-3 border border-dashed border-[#E5E7EB] dark:border-gray-700 rounded-lg text-xs text-[#6B7280] dark:text-gray-400 bg-[#FAFAFA] dark:bg-gray-800">
-                  Belum ada anggota yang ditambahkan. Klik{" "}
+                  {isId ? "Belum ada anggota yang ditambahkan. Klik " : "No members added yet. Click "}
                   <button
                     type="button"
                     onClick={handleAddMember}
                     className="text-[#F97316] font-semibold hover:underline inline cursor-pointer"
                   >
-                    Tambah Anggota
+                    {isId ? "Tambah Anggota" : "Add Member"}
                   </button>{" "}
-                  jika perjalanan ini diikuti oleh orang lain.
+                  {isId
+                    ? "jika perjalanan ini diikuti oleh orang lain."
+                    : "if other people are joining this trip."}
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -413,7 +432,11 @@ export default function CreateTripPage() {
                         disabled={isSubmitting}
                         value={member}
                         onChange={(e) => handleMemberChange(idx, e.target.value)}
-                        placeholder={`Nama anggota ${idx + 1} (contoh: Ujang, Siti)`}
+                        placeholder={
+                          isId
+                            ? `Nama anggota ${idx + 1} (contoh: Ujang, Siti)`
+                            : `Member ${idx + 1} name (e.g., Alex, Sarah)`
+                        }
                         className="flex-1 px-3 py-2 text-xs bg-white dark:bg-gray-800 border border-[#E5E7EB] dark:border-gray-700 rounded-lg text-[#1F2937] dark:text-white placeholder-[#9CA3AF] dark:placeholder-gray-500 focus:border-[#F97316] focus:outline-none transition-colors"
                       />
                       <button
@@ -421,7 +444,7 @@ export default function CreateTripPage() {
                         disabled={isSubmitting}
                         onClick={() => handleRemoveMember(idx)}
                         className="p-2 text-[#9CA3AF] hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors cursor-pointer"
-                        title="Hapus baris anggota"
+                        title={isId ? "Hapus baris anggota" : "Remove member row"}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -440,7 +463,7 @@ export default function CreateTripPage() {
                   htmlFor="startDate"
                   className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
                 >
-                  Tanggal Mulai <span className="text-red-500">*</span>
+                  {isId ? "Tanggal Mulai" : "Start Date"} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -468,7 +491,7 @@ export default function CreateTripPage() {
                   htmlFor="endDate"
                   className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
                 >
-                  Tanggal Selesai <span className="text-red-500">*</span>
+                  {isId ? "Tanggal Selesai" : "End Date"} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -499,7 +522,11 @@ export default function CreateTripPage() {
             ) : (
               <p className="mt-1.5 text-[11px] text-[#9CA3AF] dark:text-gray-500 flex items-center gap-1">
                 <Calendar size={12} />
-                <span>Tanggal perjalanan lampau diperbolehkan untuk arsip liburan.</span>
+                <span>
+                  {isId
+                    ? "Tanggal perjalanan lampau diperbolehkan untuk arsip liburan."
+                    : "Past travel dates are allowed for holiday archiving."}
+                </span>
               </p>
             )}
           </div>
@@ -510,7 +537,8 @@ export default function CreateTripPage() {
               htmlFor="description"
               className="block text-xs font-semibold text-[#374151] dark:text-gray-300 mb-1.5"
             >
-              Deskripsi Singkat <span className="text-[#9CA3AF] font-normal">(Opsional)</span>
+              {isId ? "Deskripsi Singkat" : "Short Description"}{" "}
+              <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
             </label>
             <div className="relative">
               <textarea
@@ -524,7 +552,11 @@ export default function CreateTripPage() {
                     setFieldErrors((prev) => ({ ...prev, description: undefined }));
                   }
                 }}
-                placeholder="Catatan umum atau rencana khusus untuk perjalanan ini..."
+                placeholder={
+                  isId
+                    ? "Catatan umum atau rencana khusus untuk perjalanan ini..."
+                    : "General notes or special plans for this trip..."
+                }
                 className={`w-full px-3.5 py-2.5 text-sm bg-white dark:bg-gray-800 border ${
                   fieldErrors.description
                     ? "border-red-400 focus:border-red-500"
@@ -539,7 +571,9 @@ export default function CreateTripPage() {
                   {fieldErrors.description}
                 </span>
               ) : (
-                <span className="text-[#9CA3AF] dark:text-gray-500">Maksimal 1000 karakter.</span>
+                <span className="text-[#9CA3AF] dark:text-gray-500">
+                  {isId ? "Maksimal 1000 karakter." : "Maximum 1000 characters."}
+                </span>
               )}
               <span className="text-[#9CA3AF] dark:text-gray-500">{description.length}/1000</span>
             </div>
@@ -554,12 +588,12 @@ export default function CreateTripPage() {
             {isSubmitting ? (
               <>
                 <Loader2 size={16} className="animate-spin" />
-                <span>Menyimpan & Generate Trip Code...</span>
+                <span>{isId ? "Menyimpan & Generate Trip Code..." : "Saving & Generating Trip Code..."}</span>
               </>
             ) : (
               <>
                 <PlusCircle size={16} />
-                <span>Simpan Perjalanan & Buat Trip Code</span>
+                <span>{isId ? "Simpan Perjalanan & Buat Trip Code" : "Save Trip & Generate Trip Code"}</span>
               </>
             )}
           </button>

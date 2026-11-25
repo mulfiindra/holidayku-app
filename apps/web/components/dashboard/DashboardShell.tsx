@@ -19,6 +19,7 @@ import {
   User,
   Loader2,
   ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import type { AuthUser } from "@/lib/auth";
 import { useLocale } from "@/context/LocaleContext";
@@ -258,7 +259,7 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
 
             {/* Mobile Controls (Language & Theme) */}
             <div className="px-4 py-3 border-b border-[#E5E7EB] dark:border-gray-800 flex items-center justify-between">
-              <LanguageSwitcher />
+              <LanguageSwitcher align="left" />
               <ThemeSwitcher />
             </div>
 
@@ -337,8 +338,8 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
 
       {/* ── MAIN CONTENT AREA ────────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Header */}
-        <header className="bg-white dark:bg-gray-900 border-b border-[#E5E7EB] dark:border-gray-800 px-6 py-4 flex items-center justify-between sticky top-0 z-10 shadow-2xs transition-colors">
+        {/* Desktop Top Header (hidden on mobile to keep content spacious, matching AdminShell) */}
+        <header className="hidden md:flex bg-white dark:bg-gray-900 border-b border-[#E5E7EB] dark:border-gray-800 px-6 py-4 items-center justify-between sticky top-0 z-10 shadow-2xs transition-colors">
           <div className="flex items-center gap-2">
             <h1 className="text-lg font-bold text-[#1F2937] dark:text-white">
               {currentNav.name}
@@ -347,7 +348,7 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
 
           <div className="flex items-center gap-3">
             {/* Global Theme & Language Switchers */}
-            <div className="hidden sm:flex items-center gap-2">
+            <div className="flex items-center gap-2">
               <LanguageSwitcher />
               <ThemeSwitcher />
             </div>
@@ -382,7 +383,7 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
                     {user.name ? user.name.charAt(0).toUpperCase() : "U"}
                   </div>
                 )}
-                <span className="hidden sm:inline-block text-xs font-semibold text-[#1F2937] dark:text-gray-200 max-w-[130px] truncate text-left">
+                <span className="inline-block text-xs font-semibold text-[#1F2937] dark:text-gray-200 max-w-[130px] truncate text-left">
                   {user.name || (locale === "id" ? "Pengguna" : "User")}
                 </span>
                 <ChevronDown
@@ -399,57 +400,43 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
                   role="menu"
                   className="absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-[#E5E7EB] dark:border-gray-700 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
                 >
-                  {/* User Profile Summary Header */}
-                  <div className="px-4 py-3 border-b border-[#F3F4F6] dark:border-gray-700 flex items-center gap-3">
-                    {user.avatarUrl ? (
-                      <img
-                        src={user.avatarUrl}
-                        alt={user.name || "Foto Profil"}
-                        className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#FDBA74]"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 rounded-full bg-[#FFEDD5] dark:bg-orange-950/60 text-[#C2410C] dark:text-orange-400 font-bold text-sm flex items-center justify-center shrink-0">
-                        {user.name ? user.name.charAt(0).toUpperCase() : "U"}
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-[#1F2937] dark:text-white truncate">
-                        {user.name || (locale === "id" ? "Pengguna" : "User")}
-                      </p>
-                      <p className="text-[11px] text-[#6B7280] dark:text-gray-400 truncate">
-                        {user.email}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Dropdown Switchers on Mobile/Small Screen */}
-                  <div className="sm:hidden px-4 py-2 border-b border-[#F3F4F6] dark:border-gray-700 flex items-center justify-between">
-                    <LanguageSwitcher />
-                    <ThemeSwitcher />
-                  </div>
-
-                  {/* Dropdown Navigation Actions */}
-                  <div className="p-1.5 space-y-0.5">
+                  {/* Clickable User Profile Header -> Profile Settings */}
+                  <div className="px-1.5 pb-1.5 border-b border-[#F3F4F6] dark:border-gray-700">
                     <Link
                       href="/dashboard/profile"
                       onClick={() => setUserDropdownOpen(false)}
                       role="menuitem"
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-[#374151] dark:text-gray-200 hover:bg-[#FFF7ED] dark:hover:bg-orange-950/40 hover:text-[#EA580C] dark:hover:text-orange-300 transition-colors group"
+                      title={locale === "id" ? "Buka Pengaturan Profil" : "Open Profile Settings"}
+                      className="flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-[#FFF7ED] dark:hover:bg-orange-950/40 transition-colors group"
                     >
-                      <div className="w-7 h-7 rounded-lg bg-[#F3F4F6] dark:bg-gray-700 group-hover:bg-[#FFEDD5] dark:group-hover:bg-orange-950/60 flex items-center justify-center text-[#6B7280] dark:text-gray-400 group-hover:text-[#EA580C] dark:group-hover:text-orange-300 transition-colors shrink-0">
-                        <User size={15} />
-                      </div>
+                      {user.avatarUrl ? (
+                        <img
+                          src={user.avatarUrl}
+                          alt={user.name || "Foto Profil"}
+                          className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#FDBA74] group-hover:border-[#EA580C] transition-colors"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-[#FFEDD5] dark:bg-orange-950/60 text-[#C2410C] dark:text-orange-400 font-bold text-sm flex items-center justify-center shrink-0">
+                          {user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                        </div>
+                      )}
                       <div className="flex-1 min-w-0">
-                        <span className="font-semibold block">{dict.nav.profile}</span>
-                        <span className="text-[10px] text-[#9CA3AF] dark:text-gray-400 group-hover:text-[#EA580C]/80 block truncate">
-                          {locale === "id" ? "Kelola identitas, foto & sandi" : "Manage identity, photo & password"}
+                        <p className="text-xs font-bold text-[#1F2937] dark:text-white group-hover:text-[#EA580C] dark:group-hover:text-orange-300 truncate transition-colors">
+                          {user.name || (locale === "id" ? "Pengguna" : "User")}
+                        </p>
+                        <p className="text-[11px] text-[#6B7280] dark:text-gray-400 truncate">
+                          {user.email}
+                        </p>
+                        <span className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-medium text-[#EA580C] dark:text-orange-400">
+                          {locale === "id" ? "Pengaturan Profil" : "Profile Settings"}
                         </span>
                       </div>
+                      <ChevronRight
+                        size={15}
+                        className="shrink-0 text-[#9CA3AF] dark:text-gray-500 group-hover:text-[#EA580C] dark:group-hover:text-orange-300 group-hover:translate-x-0.5 transition-all"
+                      />
                     </Link>
                   </div>
-
-                  {/* Divider */}
-                  <div className="border-t border-[#F3F4F6] dark:border-gray-700 my-1" />
 
                   {/* Logout Button */}
                   <div className="p-1.5">
