@@ -93,7 +93,7 @@ export default async function DashboardOverviewPage() {
           <div className="mt-5 flex flex-wrap gap-3">
             <Link
               href="/dashboard/create-trip"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-gray-900 text-[#EA580C] dark:text-orange-400 font-semibold text-xs sm:text-sm hover:bg-orange-50 dark:hover:bg-gray-800 transition-all shadow-xs"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-gray-900 text-[#EA580C] dark:text-white! font-semibold text-xs sm:text-sm hover:bg-orange-50 dark:hover:bg-gray-800 transition-all shadow-xs"
             >
               <PlusCircle size={16} />
               <span>Buat Perjalanan Baru</span>

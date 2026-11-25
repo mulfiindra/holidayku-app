@@ -564,8 +564,8 @@ export default function ChecklistPage() {
                       onClick={() => handleQuickAdd(sug)}
                       className={`text-[11px] px-2.5 py-1 rounded-lg font-medium transition-all inline-flex items-center gap-1 border ${
                         alreadyAdded
-                          ? "bg-gray-100 text-gray-400 border-gray-200 cursor-default"
-                          : "bg-orange-50/70 hover:bg-orange-100 text-[#EA580C] border-orange-200 hover:border-orange-300 shadow-2xs cursor-pointer"
+                          ? "bg-gray-100 dark:bg-gray-800/80! text-gray-400 dark:text-gray-400! border-gray-200 dark:border-gray-700! cursor-default"
+                          : "bg-orange-50/70 dark:bg-orange-950/50! hover:bg-orange-100 dark:hover:bg-orange-900/60! text-[#EA580C] dark:text-orange-300! border-orange-200 dark:border-orange-800/70! hover:border-orange-300 dark:hover:border-orange-700! shadow-2xs cursor-pointer"
                       }`}
                       title={alreadyAdded ? "Sudah ada di daftar master" : `Klik untuk menambahkan "${sug}"`}
                     >

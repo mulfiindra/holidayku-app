@@ -796,7 +796,7 @@ function MemberTripContent() {
             }`}
           >
             <Wallet size={16} />
-            <span>{locale === "en" ? "Shared Budget" : "Patungan Biaya"}</span>
+            <span>{locale === "en" ? "Shared Budget" : "Acuan Biaya"}</span>
             {budget_categories.length > 0 && (
               <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 dark:bg-orange-950/50 text-[#C2410C] dark:text-orange-300 border border-orange-200/60 dark:border-orange-800/40">
                 {budget_categories.length}
@@ -978,7 +978,7 @@ function MemberTripContent() {
                   <div>
                     <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
                       <Wallet size={16} className="text-[#F97316]" />
-                      <span>Estimasi Patungan Biaya</span>
+                      <span>Estimasi Acuan Biaya</span>
                     </h3>
                     <p className="text-xs text-[#6B7280] mt-0.5">
                       Estimasi acuan yang perlu disiapkan tiap orang untuk perjalanan ini.
@@ -1375,7 +1375,7 @@ function MemberTripContent() {
             {/* Header section matching receipt style */}
             <div className="flex items-center justify-between text-xs pb-1">
               <span className="font-bold tracking-widest text-xs uppercase text-[#4B5563]">
-                Patungan Biaya
+                Acuan Biaya
               </span>
               <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                 ✓ Acuan Resmi
@@ -1384,7 +1384,7 @@ function MemberTripContent() {
 
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
-                Patungan biaya
+                Acuan biaya
               </h2>
               <p className="text-xs font-bold uppercase tracking-wider text-[#6B7280] mt-1">
                 Estimasi yang perlu disiapkan tiap orang
@@ -1395,7 +1395,7 @@ function MemberTripContent() {
             <div className="bg-white rounded-3xl border border-[#E5E7EB] shadow-xs p-6 sm:p-8 space-y-6">
               {budget_categories.length === 0 ? (
                 <div className="text-center py-10 text-xs text-[#9CA3AF]">
-                  Belum ada pos acuan patungan yang ditambahkan oleh pengelola trip.
+                  Belum ada pos acuan yang ditambahkan oleh pengelola trip.
                 </div>
               ) : (
                 <>
@@ -1485,7 +1485,7 @@ function MemberTripContent() {
                   {formatRupiah(totalEstimasiAcuan)}
                 </span>
                 <span className="text-[11px] text-gray-500 block">
-                  Acuan patungan ({budget_categories.length} pos biaya)
+                  Acuan ({budget_categories.length} pos biaya)
                 </span>
               </div>
 

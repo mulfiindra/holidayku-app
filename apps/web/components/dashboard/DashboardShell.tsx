@@ -77,11 +77,11 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
         href: "/dashboard/checklist",
         icon: CheckSquare,
       },
-      {
-        name: dict.nav.profile,
-        href: "/dashboard/profile",
-        icon: User,
-      },
+      // {
+      //   name: dict.nav.profile,
+      //   href: "/dashboard/profile",
+      //   icon: User,
+      // },
     ],
     [dict]
   );
@@ -149,7 +149,7 @@ export default function DashboardShell({ user, children }: DashboardShellProps) 
   return (
     <div className="min-h-screen bg-[#F9FAFB] dark:bg-gray-950 flex flex-col md:flex-row transition-colors duration-200">
       {/* ── DESKTOP SIDEBAR ──────────────────────────────────────────────── */}
-      <aside className="hidden md:flex flex-col w-64 bg-white dark:bg-gray-900 border-r border-[#E5E7EB] dark:border-gray-800 shrink-0 min-h-screen sticky top-0 h-screen transition-colors">
+      <aside className="hidden md:flex flex-col w-64 bg-white dark:bg-gray-900 border-r border-[#E5E7EB] dark:border-gray-800 shrink-0 sticky top-0 h-screen z-20 transition-colors">
         {/* Brand Logo */}
         <div className="p-6 border-b border-[#F3F4F6] dark:border-gray-800 flex items-center justify-between">
           <Link

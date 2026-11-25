@@ -71,11 +71,11 @@ export default function AdminShell({ user, children }: AdminShellProps) {
         href: "/admin/settings",
         icon: Settings,
       },
-      {
-        name: dict.nav.profile,
-        href: "/admin/profile",
-        icon: User,
-      },
+      // {
+      //   name: dict.nav.profile,
+      //   href: "/admin/profile",
+      //   icon: User,
+      // },
     ],
     [dict, locale]
   );
