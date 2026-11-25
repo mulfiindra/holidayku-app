@@ -27,6 +27,7 @@ import type { Itinerary } from "@/lib/itineraries";
 import { useToast } from "@/context/ToastContext";
 import { useLocale } from "@/context/LocaleContext";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
+import { ClockTimePicker } from "@/components/ui/ClockTimePicker";
 
 export default function ItineraryPage() {
   const { showToast } = useToast();
@@ -889,15 +890,13 @@ export default function ItineraryPage() {
                   {isId ? "Waktu Aktivitas" : "Activity Time"}{" "}
                   <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                 </label>
-                <div className="relative">
-                  <Clock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
-                  <input
-                    type="time"
-                    value={formTime}
-                    onChange={(e) => setFormTime(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] transition-colors"
-                  />
-                </div>
+                <ClockTimePicker
+                  value={formTime}
+                  onChange={setFormTime}
+                  placeholder={isId ? "Pilih jam (24j)" : "Select time (24h)"}
+                  defaultHour={9}
+                  defaultMinute={0}
+                />
                 <p className="text-[11px] text-[#9CA3AF] mt-1">
                   {isId
                     ? "Biarkan kosong jika aktivitas bersifat fleksibel tanpa waktu spesifik."

@@ -35,6 +35,7 @@ import type { MasterTransportationType } from "@/lib/admin-api";
 import { useToast } from "@/context/ToastContext";
 import { useLocale } from "@/context/LocaleContext";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
+import { ClockTimePicker } from "@/components/ui/ClockTimePicker";
 
 export default function TransportationPage() {
   const { showToast } = useToast();
@@ -1031,18 +1032,41 @@ export default function TransportationPage() {
               </div>
 
               {/* Departure & Arrival Time Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-bold text-[#374151] mb-1.5">
                     {isId ? "Jadwal Berangkat" : "Departure Time"}{" "}
                     <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                   </label>
-                  <input
-                    type="datetime-local"
-                    value={formDepTime}
-                    onChange={(e) => setFormDepTime(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] transition-colors"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-2">
+                    <input
+                      type="date"
+                      value={formDepTime && formDepTime.includes("T") ? formDepTime.split("T")[0] : ""}
+                      onChange={(e) => {
+                        const dateVal = e.target.value;
+                        const timePart = formDepTime && formDepTime.includes("T") ? formDepTime.split("T")[1].slice(0, 5) : "08:00";
+                        setFormDepTime(dateVal ? `${dateVal}T${timePart}` : "");
+                      }}
+                      className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] transition-colors"
+                    />
+                    <ClockTimePicker
+                      value={formDepTime && formDepTime.includes("T") ? formDepTime.split("T")[1].slice(0, 5) : ""}
+                      onChange={(timeVal) => {
+                        if (!timeVal) {
+                          setFormDepTime("");
+                          return;
+                        }
+                        const datePart =
+                          (formDepTime && formDepTime.includes("T") ? formDepTime.split("T")[0] : "") ||
+                          (selectedTrip?.start_date ? String(selectedTrip.start_date).split("T")[0] : "") ||
+                          new Date().toISOString().split("T")[0];
+                        setFormDepTime(`${datePart}T${timeVal}`);
+                      }}
+                      placeholder={isId ? "Pilih jam" : "Time"}
+                      defaultHour={8}
+                      defaultMinute={0}
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -1050,12 +1074,36 @@ export default function TransportationPage() {
                     {isId ? "Perkiraan Tiba" : "Estimated Arrival"}{" "}
                     <span className="text-[#9CA3AF] font-normal">{isId ? "(Opsional)" : "(Optional)"}</span>
                   </label>
-                  <input
-                    type="datetime-local"
-                    value={formArrTime}
-                    onChange={(e) => setFormArrTime(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] transition-colors"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-2">
+                    <input
+                      type="date"
+                      value={formArrTime && formArrTime.includes("T") ? formArrTime.split("T")[0] : ""}
+                      onChange={(e) => {
+                        const dateVal = e.target.value;
+                        const timePart = formArrTime && formArrTime.includes("T") ? formArrTime.split("T")[1].slice(0, 5) : "10:00";
+                        setFormArrTime(dateVal ? `${dateVal}T${timePart}` : "");
+                      }}
+                      className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#1F2937] focus:outline-none focus:border-[#F97316] transition-colors"
+                    />
+                    <ClockTimePicker
+                      value={formArrTime && formArrTime.includes("T") ? formArrTime.split("T")[1].slice(0, 5) : ""}
+                      onChange={(timeVal) => {
+                        if (!timeVal) {
+                          setFormArrTime("");
+                          return;
+                        }
+                        const datePart =
+                          (formArrTime && formArrTime.includes("T") ? formArrTime.split("T")[0] : "") ||
+                          (formDepTime && formDepTime.includes("T") ? formDepTime.split("T")[0] : "") ||
+                          (selectedTrip?.start_date ? String(selectedTrip.start_date).split("T")[0] : "") ||
+                          new Date().toISOString().split("T")[0];
+                        setFormArrTime(`${datePart}T${timeVal}`);
+                      }}
+                      placeholder={isId ? "Pilih jam" : "Time"}
+                      defaultHour={10}
+                      defaultMinute={0}
+                    />
+                  </div>
                 </div>
               </div>
 

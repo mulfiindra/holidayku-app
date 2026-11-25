@@ -40,6 +40,8 @@ export default function Navbar({ locale: propLocale, onLocaleChange }: NavbarPro
       className={`fixed top-0 left-0 right-0 z-50 transition-[background-color,box-shadow] duration-300 ${
         isScrolled
           ? "bg-white/95 dark:bg-gray-900/95 backdrop-blur-md shadow-xs dark:shadow-black/20"
+          : isMobileOpen
+          ? "max-md:bg-[#FFF7ED]/80 max-md:dark:bg-[#180F0B]/75 max-md:backdrop-blur-xl md:bg-transparent"
           : "bg-transparent"
       }`}
     >
@@ -116,7 +118,11 @@ export default function Navbar({ locale: propLocale, onLocaleChange }: NavbarPro
       {isMobileOpen && (
         <div
           id="mobile-menu"
-          className="md:hidden bg-white dark:bg-gray-900 border-t border-[#E5E7EB] dark:border-gray-800 px-6 py-4 space-y-3 shadow-lg"
+          className={`md:hidden border-t px-6 py-4 space-y-3 shadow-lg transition-colors duration-300 ${
+            isScrolled
+              ? "bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-[#E5E7EB] dark:border-gray-800"
+              : "bg-[#FFF7ED]/85 dark:bg-[#180F0B]/80 backdrop-blur-xl border-[#F97316]/15 dark:border-[#F97316]/15 dark:shadow-black/40"
+          }`}
         >
           {navLinks.map((link) => (
             <a
@@ -128,13 +134,23 @@ export default function Navbar({ locale: propLocale, onLocaleChange }: NavbarPro
               {link.label}
             </a>
           ))}
-          <div className="pt-3 border-t border-[#E5E7EB] dark:border-gray-800 flex items-center justify-between">
+          <div
+            className={`pt-3 border-t flex items-center justify-between ${
+              isScrolled
+                ? "border-[#E5E7EB] dark:border-gray-800"
+                : "border-[#F97316]/15 dark:border-[#F97316]/15"
+            }`}
+          >
             <LanguageSwitcher align="left" />
             <div className="flex items-center gap-2">
               <Link
                 href="/login"
                 onClick={() => setIsMobileOpen(false)}
-                className="inline-flex items-center rounded-lg border border-[#E5E7EB] dark:border-gray-700 px-3 py-2 text-sm font-semibold text-[#1F2937] dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                className={`inline-flex items-center rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                  isScrolled
+                    ? "border-[#E5E7EB] dark:border-gray-700 text-[#1F2937] dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                    : "border-[#F97316]/25 dark:border-orange-500/20 bg-white/70 dark:bg-white/5 text-[#1F2937] dark:text-gray-100 hover:bg-white dark:hover:bg-white/10"
+                }`}
               >
                 {t.login}
               </Link>
