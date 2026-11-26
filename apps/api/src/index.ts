@@ -15,6 +15,7 @@ import { checklistRoutes } from "./modules/checklists/routes";
 import { memberPortalRoutes } from "./modules/member-portal/routes";
 import { masterDataRoutes } from "./modules/master-data/routes";
 import { adminRoutes } from "./modules/admin/routes";
+import { startActivityLogCleanupScheduler } from "./shared/activity-log";
 
 // ── Elysia App Setup ─────────────────────────────────────────────────────────
 const app = new Elysia()
@@ -46,6 +47,8 @@ const app = new Elysia()
   .use(adminRoutes)
   .listen(3001);
 
+startActivityLogCleanupScheduler();
+
 console.log(`Elysia running on port ${app.server?.port}`);
 
 export default app;
@@ -70,5 +73,9 @@ export {
   memberSessions,
   blockedUserIds,
 } from "./shared/auth";
-export { logActivity } from "./shared/activity-log";
-export { isProduction, UPLOAD_DIR } from "./config/env";
+export {
+  logActivity,
+  cleanupExpiredActivityLogs,
+  startActivityLogCleanupScheduler,
+} from "./shared/activity-log";
+export { isProduction, UPLOAD_DIR, ACTIVITY_LOG_RETENTION_DAYS } from "./config/env";

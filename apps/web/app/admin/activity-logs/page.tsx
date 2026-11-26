@@ -111,7 +111,11 @@ export default function AdminActivityLogsPage() {
             {dict.admin.activityLogsSubtitle}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50 text-[#0D7A5F] dark:text-emerald-300 shadow-sm">
+            <Clock className="w-3.5 h-3.5" />
+            {locale === "en" ? "Auto-deleted after 30 days" : "Hapus otomatis > 30 hari"}
+          </span>
           <span className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-[#EFEAE2] dark:border-gray-700 text-slate-600 dark:text-gray-300 shadow-sm">
             {dict.admin.totalLoggedActivities}: <strong className="text-slate-900 dark:text-white">{pagination.total}</strong>
           </span>

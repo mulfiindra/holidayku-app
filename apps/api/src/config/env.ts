@@ -11,4 +11,6 @@ if (!fs.existsSync(UPLOAD_DIR)) {
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 export const MEMBER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const ACTIVITY_LOG_RETENTION_DAYS = 30;
+export const ACTIVITY_LOG_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 

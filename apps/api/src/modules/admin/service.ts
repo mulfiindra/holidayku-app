@@ -1,6 +1,6 @@
 import { sql } from "../../config/database";
 import { blockedUserIds, revokeAllSessions } from "../../shared/auth";
-import { logActivity } from "../../shared/activity-log";
+import { logActivity, maybeCleanupExpiredActivityLogs } from "../../shared/activity-log";
 
 export interface ServiceResult<T = any> {
   success: boolean;
@@ -20,6 +20,8 @@ const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-
 
 export async function getAdminOverview(): Promise<ServiceResult> {
   try {
+    await maybeCleanupExpiredActivityLogs();
+
     // 1. Total registered accounts
     const [userCount] = await sql`SELECT COUNT(*)::int AS count FROM users`;
 
@@ -634,6 +636,8 @@ export async function getAdminActivityLogs(query: {
   entity_type?: string;
 }): Promise<ServiceResult> {
   try {
+    await maybeCleanupExpiredActivityLogs();
+
     const page = Math.max(1, parseInt(String(query.page || "1"), 10) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(String(query.limit || "20"), 10) || 20));
     const offset = (page - 1) * limit;
