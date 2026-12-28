@@ -13,10 +13,6 @@ import {
   AlertCircle,
   Loader2,
   CheckCircle2,
-  Copy,
-  Check,
-  Compass,
-  ShieldCheck,
 } from "lucide-react";
 
 type Locale = "id" | "en";
@@ -36,14 +32,6 @@ const t = {
     loggingIn: "Memverifikasi...",
     errorEmpty: "Email dan kata sandi wajib diisi.",
     errorEmailInvalid: "Format email tidak valid.",
-    demoNotice: "Akun Default Development",
-    useDemo: "Gunakan Akun",
-    copied: "Tersalin!",
-    demoApplied: "Akun diterapkan & disalin",
-    tripAccountTitle: "Akun Trip (User)",
-    tripAccountRole: "Trip Dashboard",
-    appAdminAccountTitle: "Akun Admin Aplikasi",
-    appAdminAccountRole: "Admin Panel",
     registeredTitle: "Registrasi Berhasil!",
     registeredSubtitle: "Akun Anda telah berhasil dibuat. Silakan masuk menggunakan email dan kata sandi Anda.",
     noAccount: "Belum punya akun?",
@@ -63,14 +51,6 @@ const t = {
     loggingIn: "Verifying...",
     errorEmpty: "Email and password are required.",
     errorEmailInvalid: "Please enter a valid email address.",
-    demoNotice: "Development Default Accounts",
-    useDemo: "Use Account",
-    copied: "Copied!",
-    demoApplied: "Account applied & copied",
-    tripAccountTitle: "Trip Account (User)",
-    tripAccountRole: "Trip Dashboard",
-    appAdminAccountTitle: "App Admin Account",
-    appAdminAccountRole: "Admin Panel",
     registeredTitle: "Registration Successful!",
     registeredSubtitle: "Your account has been created. Please sign in with your email and password.",
     noAccount: "Don't have an account?",
@@ -93,7 +73,6 @@ function LoginForm() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [showRegisteredNotice, setShowRegisteredNotice] = useState(isRegistered);
-  const [copiedType, setCopiedType] = useState<"trip" | "admin" | null>(null);
 
   // Ensure any query string (e.g. ?redirect=... or registration query) from browser history is cleanly removed
   useEffect(() => {
@@ -103,27 +82,6 @@ function LoginForm() {
   }, []);
 
   const strings = t[locale];
-
-  const handleUseAccount = (type: "trip" | "admin") => {
-    const cred =
-      type === "trip"
-        ? { email: "admin@holidayku.dev", password: "admin123456" }
-        : { email: "appadmin@holidayku.dev", password: "Admin@12345" };
-
-    setEmail(cred.email);
-    setPassword(cred.password);
-    setErrorMessage(null);
-    setShowRegisteredNotice(false);
-
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(`${cred.email} / ${cred.password}`).catch(() => {});
-    }
-
-    setCopiedType(type);
-    setTimeout(() => {
-      setCopiedType((prev) => (prev === type ? null : prev));
-    }, 2500);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -361,110 +319,6 @@ function LoginForm() {
                 {strings.registerLink}
               </Link>
             </p>
-          </div>
-
-          {/* Dev Demo Accounts Box */}
-          <div className="mt-5 pt-4 border-t border-[#E5E7EB]">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-semibold text-[#4B5563] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-                {strings.demoNotice}
-              </span>
-              {copiedType && (
-                <span className="text-[11px] text-[#059669] font-medium flex items-center gap-1 bg-[#ECFDF5] px-2 py-0.5 rounded-full border border-[#A7F3D0]">
-                  <Check size={11} className="stroke-[3]" />
-                  {strings.demoApplied}
-                </span>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              {/* Akun 1: Admin Trip */}
-              <div className="bg-[#FFF7ED] border border-[#FFEDD5] hover:border-[#FED7AA] rounded-xl p-2.5 transition-colors">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <Compass size={13} className="text-[#EA580C] shrink-0" />
-                      <span className="font-semibold text-[#9A3412] text-xs">{strings.tripAccountTitle}</span>
-                      <span className="text-[10px] bg-white/80 border border-[#FDBA74]/50 text-[#C2410C] px-1.5 py-0.2 rounded font-medium">
-                        {strings.tripAccountRole}
-                      </span>
-                    </div>
-                    <div className="text-[11px] font-mono text-[#7C2D12] truncate select-all flex items-center gap-1">
-                      <span>admin@holidayku.dev</span>
-                      <span className="text-[#FDBA74]">•</span>
-                      <span>admin123456</span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleUseAccount("trip")}
-                    className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
-                      copiedType === "trip"
-                        ? "bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]"
-                        : "bg-white text-[#EA580C] border-[#FDBA74] hover:bg-[#FFF7ED] active:scale-95 shadow-2xs"
-                    }`}
-                    title={locale === "id" ? "Gunakan & salin akun Admin Trip" : "Use & copy Trip Admin account"}
-                  >
-                    {copiedType === "trip" ? (
-                      <>
-                        <Check size={12} className="stroke-[2.5]" />
-                        <span>{strings.copied}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={12} />
-                        <span>{strings.useDemo}</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Akun 2: Admin Aplikasi */}
-              <div className="bg-[#F0FDF4] border border-[#DCFCE7] hover:border-[#BBF7D0] rounded-xl p-2.5 transition-colors">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <ShieldCheck size={13} className="text-[#0D7A5F] shrink-0" />
-                      <span className="font-semibold text-[#065F46] text-xs">{strings.appAdminAccountTitle}</span>
-                      <span className="text-[10px] bg-white/80 border border-[#86EFAC]/50 text-[#0D7A5F] px-1.5 py-0.2 rounded font-medium">
-                        {strings.appAdminAccountRole}
-                      </span>
-                    </div>
-                    <div className="text-[11px] font-mono text-[#14532D] truncate select-all flex items-center gap-1">
-                      <span>appadmin@holidayku.dev</span>
-                      <span className="text-[#86EFAC]">•</span>
-                      <span>Admin@12345</span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleUseAccount("admin")}
-                    className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
-                      copiedType === "admin"
-                        ? "bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]"
-                        : "bg-white text-[#0D7A5F] border-[#86EFAC] hover:bg-[#F0FDF4] active:scale-95 shadow-2xs"
-                    }`}
-                    title={locale === "id" ? "Gunakan & salin akun Admin Aplikasi" : "Use & copy App Admin account"}
-                  >
-                    {copiedType === "admin" ? (
-                      <>
-                        <Check size={12} className="stroke-[2.5]" />
-                        <span>{strings.copied}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={12} />
-                        <span>{strings.useDemo}</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
 
