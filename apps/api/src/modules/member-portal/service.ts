@@ -1,5 +1,5 @@
 import { sql } from "../../config/database";
-import { isProduction } from "../../config/env";
+import { isSecureRequest } from "../../config/env";
 import {
   createMemberSession,
   destroyMemberSession,
@@ -16,7 +16,10 @@ export interface ServiceResult<T = any> {
 
 const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
-export async function authenticateMember(rawCodeInput: string): Promise<ServiceResult> {
+export async function authenticateMember(
+  rawCodeInput: string,
+  headers?: Record<string, string | undefined>
+): Promise<ServiceResult> {
   const rawCode = rawCodeInput ? String(rawCodeInput).trim().toUpperCase() : "";
 
   if (!rawCode) {
@@ -55,13 +58,14 @@ export async function authenticateMember(rawCodeInput: string): Promise<ServiceR
     role: memberRow.role || "member",
   });
 
+  const secureCookie = isSecureRequest(headers);
   const cookieHeader = [
     `holidayku_member_session=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
     `Max-Age=${7 * 24 * 60 * 60}`,
-    ...(isProduction ? ["Secure"] : []),
+    ...(secureCookie ? ["Secure"] : []),
   ].join("; ");
 
   return {
@@ -995,6 +999,7 @@ export function logoutMember(headers: Record<string, string | undefined>): {
   const token = extractMemberToken(headers);
   destroyMemberSession(token);
 
+  const secureCookie = isSecureRequest(headers);
   const cookieHeader = [
     "holidayku_member_session=",
     "Path=/",
@@ -1002,7 +1007,7 @@ export function logoutMember(headers: Record<string, string | undefined>): {
     "SameSite=Lax",
     "Max-Age=0",
     "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
-    ...(isProduction ? ["Secure"] : []),
+    ...(secureCookie ? ["Secure"] : []),
   ].join("; ");
 
   return {

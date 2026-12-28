@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateMemberCodeWithApi } from "@/lib/members";
+import { isSecureRequest } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
       httpOnly: true,
       sameSite: "lax",
       maxAge: 7 * 24 * 60 * 60,
-      secure: process.env.NODE_ENV === "production",
+      secure: isSecureRequest(req.headers),
     });
 
     return response;

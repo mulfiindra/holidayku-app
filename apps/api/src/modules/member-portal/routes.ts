@@ -26,9 +26,12 @@ export const memberPortalRoutes = new Elysia()
   // POST /member/auth - Validate individual member access code and issue session
   .post(
     "/member/auth",
-    async ({ body, set }) => {
+    async ({ body, headers, set }) => {
       const payload = (body as Record<string, any>) || {};
-      const result = await authenticateMember(payload.code);
+      const result = await authenticateMember(
+        payload.code,
+        headers as Record<string, string | undefined>
+      );
       set.status = result.status;
 
       if (!result.success) {

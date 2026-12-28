@@ -911,3 +911,23 @@ export async function deleteTripMemberWithApi(
     };
   }
 }
+
+/**
+ * Destroys member session on Elysia API
+ */
+export async function destroyMemberSessionOnApi(memberToken: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/member/logout`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberToken}`,
+        "X-Member-Token": memberToken,
+      },
+      cache: "no-store",
+    });
+    return res.ok;
+  } catch (err) {
+    console.error("[Members] Error destroying member session on API:", err);
+    return false;
+  }
+}

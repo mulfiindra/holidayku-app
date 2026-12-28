@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
+import { ALLOWED_ORIGINS, PORT, isProduction } from "./config/env";
 
 // Modules
 import { systemRoutes } from "./modules/system/routes";
@@ -20,17 +21,53 @@ import { adminRoutes } from "./modules/admin/routes";
 const app = new Elysia()
   .use(
     cors({
-      origin: [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:3001",
-        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$/,
-      ],
+      origin: ALLOWED_ORIGINS,
       credentials: true,
-      allowedHeaders: ["Content-Type", "Authorization", "Cookie", "X-Member-Token"],
-      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "Cookie",
+        "X-Member-Token",
+        "X-Trip-Id",
+        "X-Holidayku-Trip-Id",
+      ],
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     })
   )
+  .onError(({ code, error, set }) => {
+    if (code === "NOT_FOUND") {
+      set.status = 404;
+      return {
+        status: "error",
+        message: "Endpoint tidak ditemukan.",
+      };
+    }
+
+    if (code === "VALIDATION") {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Data permintaan tidak valid.",
+      };
+    }
+
+    if (code === "PARSE") {
+      set.status = 400;
+      return {
+        status: "error",
+        message: "Format body permintaan tidak valid.",
+      };
+    }
+
+    console.error("[API Unhandled Error]", code, error);
+    set.status = 500;
+    return {
+      status: "error",
+      message: isProduction
+        ? "Terjadi kesalahan internal pada server."
+        : "Terjadi kesalahan internal pada server.",
+    };
+  })
   .use(systemRoutes)
   .use(authRoutes)
   .use(userRoutes)
@@ -44,7 +81,7 @@ const app = new Elysia()
   .use(memberPortalRoutes)
   .use(masterDataRoutes)
   .use(adminRoutes)
-  .listen(3001);
+  .listen(PORT);
 
 console.log(`Elysia running on port ${app.server?.port}`);
 
@@ -71,4 +108,4 @@ export {
   blockedUserIds,
 } from "./shared/auth";
 export { logActivity } from "./shared/activity-log";
-export { isProduction, UPLOAD_DIR } from "./config/env";
+export { isProduction, UPLOAD_DIR, PORT, ALLOWED_ORIGINS, isSecureRequest } from "./config/env";

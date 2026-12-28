@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { destroySessionOnApi, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { destroySessionOnApi, isSecureRequest, SESSION_COOKIE_NAME } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
       name: SESSION_COOKIE_NAME,
       value: "",
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isSecureRequest(req.headers),
       sameSite: "lax",
       path: "/",
       maxAge: 0,

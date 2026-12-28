@@ -14,6 +14,17 @@ export const SESSION_COOKIE_NAME = "holidayku_session";
 const API_URL = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
 /**
+ * Determines whether cookies should carry the Secure flag based on NODE_ENV or reverse proxy headers
+ * (e.g. Cloudflare Tunnel sending X-Forwarded-Proto: https).
+ */
+export function isSecureRequest(headers: Headers): boolean {
+  if (process.env.NODE_ENV === "production") return true;
+  const proto = headers.get("x-forwarded-proto");
+  if (!proto) return false;
+  return proto.split(",")[0].trim().toLowerCase() === "https";
+}
+
+/**
  * Validates credentials against Elysia API
  */
 export async function authenticateWithApi(email: string, password: string): Promise<{

@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import { isProduction } from "../../config/env";
+import { isSecureRequest } from "../../config/env";
 import { extractToken } from "../../shared/auth";
 import { registerSchema, loginSchema } from "./schema";
 import {
@@ -38,7 +38,7 @@ export const authRoutes = new Elysia()
   // POST /auth/login
   .post(
     "/auth/login",
-    async ({ body, set }) => {
+    async ({ body, headers, set }) => {
       const result = await loginUser(body);
       set.status = result.status;
 
@@ -50,6 +50,7 @@ export const authRoutes = new Elysia()
       }
 
       const { user, token } = result.data!;
+      const secureCookie = isSecureRequest(headers as Record<string, string | undefined>);
 
       // Set cookie header
       const cookieOptions = [
@@ -58,7 +59,7 @@ export const authRoutes = new Elysia()
         "HttpOnly",
         "SameSite=Lax",
         `Max-Age=${7 * 24 * 60 * 60}`,
-        ...(isProduction ? ["Secure"] : []),
+        ...(secureCookie ? ["Secure"] : []),
       ].join("; ");
 
       set.headers["Set-Cookie"] = cookieOptions;
@@ -96,8 +97,10 @@ export const authRoutes = new Elysia()
 
   // POST /auth/logout - Invalidate session and clear cookie
   .post("/auth/logout", ({ headers, set }) => {
-    const token = extractToken(headers as Record<string, string | undefined>);
+    const reqHeaders = headers as Record<string, string | undefined>;
+    const token = extractToken(reqHeaders);
     logoutUser(token);
+    const secureCookie = isSecureRequest(reqHeaders);
 
     // Clear session cookie
     const clearCookie = [
@@ -107,7 +110,7 @@ export const authRoutes = new Elysia()
       "SameSite=Lax",
       "Max-Age=0",
       "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
-      ...(isProduction ? ["Secure"] : []),
+      ...(secureCookie ? ["Secure"] : []),
     ].join("; ");
 
     set.headers["Set-Cookie"] = clearCookie;

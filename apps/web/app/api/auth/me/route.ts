@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifySessionWithApi, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { isSecureRequest, verifySessionWithApi, SESSION_COOKIE_NAME } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   try {
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
         name: SESSION_COOKIE_NAME,
         value: "",
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: isSecureRequest(req.headers),
         sameSite: "lax",
         path: "/",
         maxAge: 0,

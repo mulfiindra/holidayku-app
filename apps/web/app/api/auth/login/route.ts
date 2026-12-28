@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticateWithApi, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { authenticateWithApi, isSecureRequest, SESSION_COOKIE_NAME } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,12 +28,12 @@ export async function POST(req: NextRequest) {
       user: authResult.user,
     });
 
-    // Set HttpOnly, SameSite=Lax, Secure (prod) session cookie
+    // Set HttpOnly, SameSite=Lax, Secure (prod or HTTPS proxy/Cloudflare Tunnel) session cookie
     response.cookies.set({
       name: SESSION_COOKIE_NAME,
       value: authResult.token,
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isSecureRequest(req.headers),
       sameSite: "lax",
       path: "/",
       maxAge: 7 * 24 * 60 * 60, // 7 days
